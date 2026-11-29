@@ -55,6 +55,13 @@ price of a characteristic look: colors can only change by one component per pixe
 edges tend to smear or show colored fringes. Getting a *good* HAM picture is therefore an
 optimization problem: which palette, and which of the 64 possible codes for every single pixel.
 
+![The top of the renderHAMgui window, zoomed far into a photo: the source on the left, the HAM6 preview with its single pixels on the right](docs/images/gui-zoom.png)
+
+*A detail of [`examples/graveyard_lambo.jpg`](examples/graveyard_lambo.jpg) in renderHAMgui, with linked zoom
+(1144 % on the right, the same picture size on the left). At the edges between sky, tree and roof, single
+pixels take colors that neither neighbor has – the colored fringes mentioned above – and the dithering
+adds fine noise to the smooth areas.*
+
 ### How renderHAM solves it
 
 renderHAM does not quantize first and dither afterwards. For each pixel, scanning every line from
