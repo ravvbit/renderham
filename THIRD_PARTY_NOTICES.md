@@ -93,8 +93,8 @@ above and the lists below say which:
 
 ## Example images
 
-The photos in `docs/images/` come from the sample data of
-[scikit-image](https://scikit-image.org/docs/stable/api/skimage.data.html) and are released as
-CC0 by their photographers: the cat photo ("chelsea", also visible in the GUI screenshot) by
-Stefan van der Walt, the coffee photo by Rachel Michetti (courtesy of Pikolo Espresso Bar).
-They are not part of the program and not covered by its MIT License.
+The photos in `examples/` and the pictures made from them in `docs/images/` (including the
+photo in the GUI screenshot) were taken by rawbit ([@ravvbit](https://github.com/ravvbit)), the
+author of this project, and are released under
+[CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). They are not part of the
+program and not covered by its MIT License. There are no third-party photos in the repository.

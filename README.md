@@ -15,10 +15,11 @@ Copyright (c) 2026 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under
 > independent human code review and no security audit. Read [AI-generated software](#ai-generated-software)
 > before you rely on it.
 
-![A cat photo and a coffee cup photo, each shown as the original and as the HAM6 result](docs/images/example.png)
+![Four photos, each shown as the original and as the HAM6 result](docs/images/example.png)
 
-*Two CC0 photos, converted with the default settings. Right: the HAM6 result at 320×256 pixels,
-enlarged 2× for viewing.*
+*Four photos by the author (CC0, see [`examples/`](examples/)), converted with the default
+settings. In each pair the left picture is the original scaled to 320×256, the right one the HAM6
+result, both at their real size.*
 
 ---
 
@@ -137,6 +138,27 @@ encoder's input picture and what HAM6 actually reproduces:
 
 `--ham-map` and `--error-map` (and the `F6` key in the GUI) show *which* HAM operation each
 pixel used and where the error is.
+
+### Example photos
+
+The folder [`examples/`](examples/) holds eight photos by the author, released under CC0, to try
+renderHAM with (`renderHAM -i examples/sunflower.jpg -o sunflower.iff --preview sunflower.png`).
+They are not covered by the MIT License, and the source tarball leaves them out. The pictures of
+this README are made from them with
+[`scripts/make_readme_example.py`](scripts/make_readme_example.py), which lists the exact commands.
+
+The dithering method decides how the colors that HAM6 cannot reach are spread over neighboring
+pixels. Without dithering, smooth areas break into visible steps; error diffusion
+(Floyd-Steinberg, the default) and ordered dithering (Bayer) trade them for fine noise or a regular
+pattern:
+
+![Two photos, each shown as the original and converted without dithering, with Floyd-Steinberg and with Bayer dithering](docs/images/example-dithering.png)
+
+The same photo as a HAM map and an error map. In the HAM map black pixels are *Select* operations
+(a color from the palette), red, green and blue pixels *Modify* the red, green or blue value of the
+left neighbor. In the error map brighter means a larger difference to the original:
+
+![A photo, its HAM6 result, the map of the HAM operations and the error map](docs/images/example-maps.png)
 
 ### Animation (GUI)
 
@@ -640,6 +662,7 @@ packaging/macos/     icon, Info.plist of the application bundle, README.txt of t
 .github/scripts/     the test the workflow runs in the containers of the Linux distributions
 third_party/stb/     vendored single-file libraries
 cmake/               CMake helper for the self-registering components
+examples/            photos by the author (CC0) to try renderHAM with; not part of the source tarball
 docs/                images for this README
 ```
 
@@ -686,10 +709,10 @@ Third-party components and their licenses are listed in
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). In short: the bundled stb libraries are
 MIT/public domain, and wxWidgets (used only by the GUI, installed separately) is under the
 wxWindows Library Licence, which explicitly allows programs under other licenses to link it.
-The two example photos in `docs/images/example.png` (and the cat photo in the GUI screenshot
-`docs/images/gui.png`) are sample images from scikit-image, released as CC0 by their photographers:
-the cat photo by Stefan van der Walt, the coffee photo by Rachel Michetti (courtesy of Pikolo
-Espresso Bar). See the [scikit-image data documentation](https://scikit-image.org/docs/stable/api/skimage.data.html).
+The photos in [`examples/`](examples/) and the pictures made from them in `docs/images/` were taken
+by rawbit ([@ravvbit](https://github.com/ravvbit)) and are released under
+[CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/); they are not covered by the
+MIT License. There are no photos by third parties in this repository.
 
 "Amiga", "Deluxe Paint" and other product names are trademarks of their respective owners.
 renderHAM is an independent project and is not affiliated with or endorsed by them.
