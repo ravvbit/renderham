@@ -55,6 +55,14 @@ price of a characteristic look: colors can only change by one component per pixe
 edges tend to smear or show colored fringes. Getting a *good* HAM picture is therefore an
 optimization problem: which palette, and which of the 64 possible codes for every single pixel.
 
+![renderHAMgui zoomed in on a cropped detail of a photo: the source on the left, the HAM6 preview with its single pixels on the right](docs/images/gui-zoom.png)
+
+*A detail of [`examples/beetle.jpg`](examples/beetle.jpg) in renderHAMgui (cropped with *Enable crop*,
+both views at about 500 % with *Link zoom and pan* on): on the left the source, on the right the HAM6
+preview. At this size every Amiga pixel is visible. Along the edges of the dark shapes single pixels
+take colors that neither neighbor has (red and white specks), and the dithering adds fine noise to the
+smooth areas.*
+
 ### How renderHAM solves it
 
 renderHAM does not quantize first and dither afterwards. For each pixel, scanning every line from
@@ -177,7 +185,7 @@ render pan frames with `--crop` from a script).
 
 ### The GUI at a glance
 
-![The renderHAMgui main window with a converted photo](docs/images/gui.png)
+![renderHAMgui on macOS in dark mode: the source photo on the left, the HAM6 preview on the right, the settings below](docs/images/gui-macos.png)
 
 * Source image on the left, HAM6 result on the right, always drawn with hard pixel edges. Zoom
   (`Ctrl+=`, `Ctrl+-`, `Ctrl+9` fit, `Ctrl+0` 100 %, `Ctrl`+wheel) and position (wheel, drag, scroll
@@ -204,6 +212,13 @@ render pan frames with `--crop` from a script).
   buttons are drawn again when the setting changes while the program runs.
 * Settings can be saved as your defaults. The interface is in English by default; a German
   translation can be chosen in the Settings dialog or with `--lang de`.
+
+The picture at the top of this section shows macOS. Here is the same window on Windows and on Linux, all
+three in dark mode (see *Dark mode* in the list above); click a picture for the full size.
+
+| Windows | Linux Mint (Cinnamon) |
+| :---: | :---: |
+| [<img src="docs/images/gui-windows.png" width="420" alt="renderHAMgui on Windows in dark mode">](docs/images/gui-windows.png) | [<img src="docs/images/gui-linux.png" width="420" alt="renderHAMgui on Linux Mint in dark mode">](docs/images/gui-linux.png) |
 
 | Shortcut | Action |
 |---|---|

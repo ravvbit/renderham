@@ -150,7 +150,10 @@ All notable changes to this project are documented here. The format follows
 - The README's project layout no longer mentions the removed development log.
 - **No third-party photos in the repository any more**: the cat and coffee pictures from scikit-image in
   the README's overview picture and in the GUI screenshot are replaced by the author's own photos
-  (CC0). The GUI screenshot `docs/images/gui.png` is a new one, taken with the dark theme.
+  (CC0). The GUI screenshots are new, all taken with the dark theme: one each from macOS, Windows and
+  Linux (`docs/images/gui-macos.png`, `gui-windows.png`, `gui-linux.png`) and one zoomed in on a detail
+  (`gui-zoom.png`), in which the single HAM pixels and the color fringes at edges are visible. The AppStream
+  metadata links the two Linux ones (`docs/images/gui.png` is gone).
 - GUI: the zoom of source and result is no longer independent while **Link zoom and pan** is on (the
   default); untick it for the old behavior. The zoom keys (`Ctrl+=` and so on) act on the result view,
   the source follows; each view's own zoom buttons work on that view and the other follows.
