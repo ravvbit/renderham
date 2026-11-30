@@ -64,13 +64,19 @@ jobs:
 
       - name: Install dependencies
         run: |
+          # A hung connection must not hold up the job: every network step has a time limit, and a try
+          # that runs out of time is made again. The packages are downloaded first (--download-only)
+          # because that is the part that can be interrupted without harm; installing them from the
+          # downloaded files needs no network.
+          apt_get() { t=$1; shift; sudo timeout --kill-after=10 "$t" apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 "$@"; }
+          pkgs="cmake g++ gettext libwxgtk3.2-dev desktop-file-utils appstream"
           for attempt in 1 2 3; do
-            sudo apt-get update \
-              && sudo apt-get install -y --no-install-recommends \
-                   cmake g++ gettext libwxgtk3.2-dev desktop-file-utils appstream \
+            apt_get 300 update \
+              && apt_get 900 install -y --no-install-recommends --download-only $pkgs \
+              && sudo apt-get install -y --no-install-recommends $pkgs \
               && break
             [ "$attempt" -lt 3 ] || exit 1
-            echo "::warning::apt failed (attempt $attempt of 3); trying again with a fresh package list"
+            echo "::warning::apt failed or timed out (attempt $attempt of 3); trying again with a fresh package list"
             sleep 15
           done
 
@@ -113,13 +119,16 @@ jobs:
     steps:
       - name: Install tools
         run: |
+          # Every network step has a time limit and is tried again (see the job check).
+          apt_get() { t=$1; shift; timeout --kill-after=10 "$t" apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 "$@"; }
+          pkgs="git build-essential pkg-config libgtk-3-dev libsm-dev libxtst-dev curl ca-certificates bzip2 zstd"
           for attempt in 1 2 3; do
-            apt-get update \
-              && apt-get install -y --no-install-recommends \
-                   git build-essential pkg-config libgtk-3-dev libsm-dev libxtst-dev curl ca-certificates bzip2 zstd \
+            apt_get 300 update \
+              && apt_get 900 install -y --no-install-recommends --download-only $pkgs \
+              && apt-get install -y --no-install-recommends $pkgs \
               && break
             [ "$attempt" -lt 3 ] || exit 1
-            echo "::warning::apt failed (attempt $attempt of 3); trying again with a fresh package list"
+            echo "::warning::apt failed or timed out (attempt $attempt of 3); trying again with a fresh package list"
             sleep 15
           done
 
@@ -149,14 +158,17 @@ jobs:
     steps:
       - name: Install tools
         run: |
+          # Every network step has a time limit and is tried again (see the job check).
+          apt_get() { t=$1; shift; timeout --kill-after=10 "$t" apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 "$@"; }
+          pkgs="git cmake make g++ binutils gettext pkg-config libgtk-3-dev libsm-dev libxtst-dev
+                dpkg-dev help2man lintian xvfb xauth desktop-file-utils ca-certificates zstd"
           for attempt in 1 2 3; do
-            apt-get update \
-              && apt-get install -y --no-install-recommends \
-                   git cmake make g++ binutils gettext pkg-config libgtk-3-dev libsm-dev libxtst-dev \
-                   dpkg-dev help2man lintian xvfb xauth desktop-file-utils ca-certificates zstd \
+            apt_get 300 update \
+              && apt_get 900 install -y --no-install-recommends --download-only $pkgs \
+              && apt-get install -y --no-install-recommends $pkgs \
               && break
             [ "$attempt" -lt 3 ] || exit 1
-            echo "::warning::apt failed (attempt $attempt of 3); trying again with a fresh package list"
+            echo "::warning::apt failed or timed out (attempt $attempt of 3); trying again with a fresh package list"
             sleep 15
           done
 
@@ -204,14 +216,17 @@ jobs:
     steps:
       - name: Install tools
         run: |
+          # Every network step has a time limit and is tried again (see the job check).
+          apt_get() { t=$1; shift; timeout --kill-after=10 "$t" apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 "$@"; }
+          pkgs="git cmake make g++ gettext pkg-config libgtk-3-dev libsm-dev libxtst-dev librsvg2-dev
+                dpkg-dev curl ca-certificates file desktop-file-utils xvfb xauth zstd"
           for attempt in 1 2 3; do
-            apt-get update \
-              && apt-get install -y --no-install-recommends \
-                   git cmake make g++ gettext pkg-config libgtk-3-dev libsm-dev libxtst-dev librsvg2-dev \
-                   dpkg-dev curl ca-certificates file desktop-file-utils xvfb xauth zstd \
+            apt_get 300 update \
+              && apt_get 900 install -y --no-install-recommends --download-only $pkgs \
+              && apt-get install -y --no-install-recommends $pkgs \
               && break
             [ "$attempt" -lt 3 ] || exit 1
-            echo "::warning::apt failed (attempt $attempt of 3); trying again with a fresh package list"
+            echo "::warning::apt failed or timed out (attempt $attempt of 3); trying again with a fresh package list"
             sleep 15
           done
 
@@ -263,12 +278,16 @@ jobs:
         run: |
           docker run --rm -v "$PWD/pkg:/pkg:ro" "${{ matrix.image }}" bash -euxc '
             export DEBIAN_FRONTEND=noninteractive
+            # Every network step has a time limit and is tried again (see the job check).
+            apt_get() { t=$1; shift; timeout --kill-after=10 "$t" apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 "$@"; }
+            pkgs="/pkg/renderham_*_amd64.deb xvfb xauth"
             for attempt in 1 2 3; do
-              apt-get update -qq \
-                && apt-get install -y -qq --no-install-recommends /pkg/renderham_*_amd64.deb xvfb xauth \
+              apt_get 300 update -qq \
+                && apt_get 900 install -y -qq --no-install-recommends --download-only $pkgs \
+                && apt-get install -y -qq --no-install-recommends $pkgs \
                 && break
               [ "$attempt" -lt 3 ] || exit 1
-              echo "::warning::apt failed (attempt $attempt of 3); trying again with a fresh package list"
+              echo "::warning::apt failed or timed out (attempt $attempt of 3); trying again with a fresh package list"
               sleep 15
             done
             renderHAM --version
@@ -285,13 +304,17 @@ jobs:
             # The AppImage brings the GTK stack but not what every desktop system has anyway: the X11 and
             # Wayland client libraries, fonts and text shaping (fontconfig, FreeType, HarfBuzz, FriBidi)
             # and the MIME database. This is that list and nothing more.
+            # Every network step has a time limit and is tried again (see the job check).
+            apt_get() { t=$1; shift; timeout --kill-after=10 "$t" apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 "$@"; }
+            pkgs="xvfb xauth libx11-6 libxext6 libfontconfig1
+                  libfreetype6 libharfbuzz0b libfribidi0 libwayland-client0 shared-mime-info ca-certificates"
             for attempt in 1 2 3; do
-              apt-get update -qq \
-                && apt-get install -y -qq --no-install-recommends xvfb xauth libx11-6 libxext6 libfontconfig1 \
-                     libfreetype6 libharfbuzz0b libfribidi0 libwayland-client0 shared-mime-info ca-certificates \
+              apt_get 300 update -qq \
+                && apt_get 900 install -y -qq --no-install-recommends --download-only $pkgs \
+                && apt-get install -y -qq --no-install-recommends $pkgs \
                 && break
               [ "$attempt" -lt 3 ] || exit 1
-              echo "::warning::apt failed (attempt $attempt of 3); trying again with a fresh package list"
+              echo "::warning::apt failed or timed out (attempt $attempt of 3); trying again with a fresh package list"
               sleep 15
             done
             status=0
@@ -335,13 +358,16 @@ jobs:
     steps:
       - name: Install tools
         run: |
+          # Every network step has a time limit and is tried again (see the job check).
+          apt_get() { t=$1; shift; timeout --kill-after=10 "$t" apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 "$@"; }
+          pkgs="git cmake make g++ gettext libwxgtk3.0-gtk3-dev ca-certificates"
           for attempt in 1 2 3; do
-            apt-get update \
-              && apt-get install -y --no-install-recommends \
-                   git cmake make g++ gettext libwxgtk3.0-gtk3-dev ca-certificates \
+            apt_get 300 update \
+              && apt_get 900 install -y --no-install-recommends --download-only $pkgs \
+              && apt-get install -y --no-install-recommends $pkgs \
               && break
             [ "$attempt" -lt 3 ] || exit 1
-            echo "::warning::apt failed (attempt $attempt of 3); trying again with a fresh package list"
+            echo "::warning::apt failed or timed out (attempt $attempt of 3); trying again with a fresh package list"
             sleep 15
           done
 
@@ -382,9 +408,10 @@ jobs:
           tar -xzf dist/renderham-*.tar.gz -C "$RUNNER_TEMP/src"
           cd "$RUNNER_TEMP"/src/renderham-*/
           # The package mirrors now and then serve a list that does not match their files (404 on a
-          # package); the script does apt-get update first, so a second try gets a fresh list.
+          # package); the script does apt-get update first, so a second try gets a fresh list. A run
+          # that hangs is stopped after 15 minutes (it is usually still downloading then) and made again.
           for attempt in 1 2 3; do
-            ./scripts/install_dependencies.sh --yes && break
+            timeout --kill-after=10 900 ./scripts/install_dependencies.sh --yes && break
             [ "$attempt" -lt 3 ] || exit 1
             echo "::warning::installing the dependencies failed (attempt $attempt of 3); trying again"
             sleep 15
