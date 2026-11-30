@@ -28,7 +28,8 @@ All notable changes to this project are documented here. The format follows
   `uninstall.sh` removes it again; the scripts need no newer bash than the 3.2 that macOS has.
   Contributed by [@whaslbeck](https://github.com/whaslbeck) in #16.
 - **Source tarball** `renderham-<version>.tar.gz`, made by `scripts/make_source_tarball.sh` (the same
-  revision always gives the same file; `.gitattributes` leaves the CI configuration out) and attached
+  revision always gives the same file; `.gitattributes` leaves the CI configuration and the example
+  photos out) and attached
   to the release by the workflow. The workflow builds, installs and uninstalls from it with the
   scripts, on the runner (as a normal user with sudo) and in containers of Ubuntu 22.04 and 24.04,
   Debian 12, Fedora, Rocky Linux 9, Arch Linux and openSUSE (Tumbleweed and Leap).
@@ -97,6 +98,11 @@ All notable changes to this project are documented here. The format follows
   changes - after a short pause without further changes - and once after opening a picture or rotating
   it. The newest request wins: a conversion that is still running is replaced. Off by default, not
   available for animations, remembered with the other defaults. `F5` works as before.
+- **Example photos**: the folder `examples/` holds eight photos by the author, released under CC0, to
+  try renderHAM with (`.gitattributes` keeps them out of the source tarball). The README shows them in
+  the overview picture and in two new pictures, one comparing the dithering methods and one with the
+  HAM map and the error map. `scripts/make_readme_example.py` makes these pictures with the
+  command-line tool; its docstring lists the exact commands.
 
 ### Changed
 
@@ -139,9 +145,15 @@ All notable changes to this project are documented here. The format follows
   name next to the buttons is shortened in the middle when it is too long (the tooltip shows the path).
 - "All Files" in the Open dialog uses the platform's "everything" wildcard (`*`), so files without an
   extension show up there too.
-- README and `THIRD_PARTY_NOTICES.md` state the origin and license of the example photos (also the
-  cat photo in the GUI screenshot) and which third-party libraries the AppImage and the Flatpak contain.
+- README and `THIRD_PARTY_NOTICES.md` state the origin and license of the example photos and which
+  third-party libraries the AppImage and the Flatpak contain.
 - The README's project layout no longer mentions the removed development log.
+- **No third-party photos in the repository any more**: the cat and coffee pictures from scikit-image in
+  the README's overview picture and in the GUI screenshot are replaced by the author's own photos
+  (CC0). The GUI screenshots are new, all taken with the dark theme: one each from macOS, Windows and
+  Linux (`docs/images/gui-macos.png`, `gui-windows.png`, `gui-linux.png`) and one zoomed in on a detail
+  (`gui-zoom.png`), in which the single HAM pixels and the color fringes at edges are visible. The AppStream
+  metadata links the two Linux ones (`docs/images/gui.png` is gone).
 - GUI: the zoom of source and result is no longer independent while **Link zoom and pan** is on (the
   default); untick it for the old behavior. The zoom keys (`Ctrl+=` and so on) act on the result view,
   the source follows; each view's own zoom buttons work on that view and the other follows.

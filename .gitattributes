@@ -1,5 +1,7 @@
 # What "git archive" leaves out of the source tarball (scripts/make_source_tarball.sh) and of
-# the "Source code" archives that GitHub makes for a release: the CI configuration, which
-# someone who builds from source does not need.
+# the "Source code" archives that GitHub makes for a release: the CI configuration and the example
+# photos (about 5 MB, more than the rest of the source), which someone who builds from source does
+# not need.
 /.github export-ignore
+/examples export-ignore
 /.gitattributes export-ignore

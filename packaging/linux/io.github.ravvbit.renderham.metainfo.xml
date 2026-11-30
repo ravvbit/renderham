@@ -35,7 +35,11 @@
   <url type="bugtracker">https://github.com/ravvbit/renderham/issues</url>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/ravvbit/renderham/main/docs/images/gui.png</image>
+      <image>https://raw.githubusercontent.com/ravvbit/renderham/main/docs/images/gui-zoom.png</image>
+      <caption>Zoomed in on a cropped detail: the source on the left, the HAM6 preview on the right</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/ravvbit/renderham/main/docs/images/gui-linux.png</image>
       <caption>The renderHAMgui main window with a converted photo</caption>
     </screenshot>
   </screenshots>
