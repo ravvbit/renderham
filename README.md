@@ -7,6 +7,9 @@ Copyright (c) 2026 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under
 
 **Turn photos into Amiga HAM6 pictures** – as real IFF/ILBM files, and as Ken Burns-style IFF animations.
 
+**[Download the latest release](https://github.com/ravvbit/renderham/releases/latest)** for Windows, macOS and Linux, or see
+[Building and installing](#3-building-and-installing) for all the ways to get it.
+
 > [!IMPORTANT]
 > **This is AI-generated software.** All code, tests, scripts, translations and documentation in
 > this repository were written by **Claude** (an AI model by Anthropic) in a long, interactive

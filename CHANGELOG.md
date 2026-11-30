@@ -11,6 +11,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-30
+
+The first release with ready-made downloads for Windows, macOS and Linux, and many additions to the GUI.
+Highlights:
+
+- **Packages for download**: a ZIP file for Windows, a disk image for macOS (Intel and Apple Silicon), and for
+  x86_64 Linux a Debian package, an AppImage and a Flatpak, all built and tested by the workflow.
+- **Scripts to build and install** on Debian, Ubuntu, Linux Mint, Fedora, Arch Linux, openSUSE and relatives,
+  and on macOS with Homebrew, with a source tarball.
+- **GUI**: source and preview zoom and scroll together (**Link zoom and pan**), an **Original** view next to
+  the preview, an optional **auto preview**, a list of **recent images**, **quality profiles** ("Fast",
+  "Standard", "Best quality"), dark mode on Windows and macOS, and a compact layout that fits a 1080p screen.
+- **Palettes** can be loaded and saved as IFF ILBM, JASC `.pal` and GIMP `.gpl` files.
+- **Example photos** by the author (CC0) in `examples/`; the README shows them, and no third-party
+  pictures are left in the repository.
+
 ### Added
 
 - **Scripts to build and install on any Linux distribution**: `scripts/install_dependencies.sh`
@@ -140,7 +156,6 @@ All notable changes to this project are documented here. The format follows
   has one filter per format and adds the extension of the selected one when the name has none. On Linux
   (GTK) the patterns accept upper-case extensions here, too; the file-filter code of the Open dialog moved
   to `FileFilters.cpp` for that.
-- The GUI screenshot in the README shows the new layout.
 - The Open dialog starts in the folder of the open picture (or of the most recent one), and the file
   name next to the buttons is shortened in the middle when it is too long (the tooltip shows the path).
 - "All Files" in the Open dialog uses the platform's "everything" wildcard (`*`), so files without an
@@ -207,5 +222,6 @@ First public release.
   output files.
 - MIT License, third-party notices, and a statement that the software is AI-generated.
 
-[Unreleased]: https://github.com/ravvbit/renderham/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/ravvbit/renderham/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ravvbit/renderham/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ravvbit/renderham/releases/tag/v0.1.0

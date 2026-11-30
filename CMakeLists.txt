@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.16)
 # The one place the version number is defined (Semantic Versioning, see README.md). It flows into
 # aic/version.hpp (renderHAM --version, the GUI's About dialog) and into scripts/build_deb.sh,
 # which reads this line. When releasing: bump it, update CHANGELOG.md, tag vX.Y.Z.
-project(renderham VERSION 0.1.0 LANGUAGES CXX)
+project(renderham VERSION 0.2.0 LANGUAGES CXX)
 
 if (WIN32)
     enable_language(RC)  # the GUI's icon, manifest and version information (packaging/windows/)

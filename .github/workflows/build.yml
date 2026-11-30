@@ -745,7 +745,11 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           cd release
-          rm -rf screenshots   # the screenshots of the Windows and macOS runs are not part of a release
+          # The screenshots of the Windows and macOS runs are not part of a release. Their artifacts hold the
+          # pictures at the top level (the folder they were uploaded from is not kept), so remove them there
+          # and, in case the folder is kept after all, as a folder.
+          rm -rf screenshots
+          rm -f -- ./*.png
           mv renderHAM-x86_64.flatpak "renderHAM-${version}-x86_64.flatpak"
           sha256sum -- * > SHA256SUMS
           ls -l
