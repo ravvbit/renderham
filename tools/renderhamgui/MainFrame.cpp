@@ -378,15 +378,20 @@ void MainFrame::Init() {
 
     SetSizer(root);
     root->SetSizeHints(this);
-    // The sizer's own natural minimum (computed just above, ~1114x768)
-    // is really more of a "comfortable" size than a hard requirement -
-    // every control still renders correctly, just more tightly packed,
-    // well below that. Overriding down to 700x500 was verified by
-    // forcing the window to exactly that size and checking that the
-    // rightmost control in the parameter panel (the compression
-    // checkbox) still ends up fully inside the window bounds, not
-    // clipped.
-    SetMinSize(wxSize(700, 500));
+    // Frame decorations are not known before the window is shown; leave room
+    // for a title bar and a bit of border.
+    constexpr int kDecorationSlackW = 20;
+    constexpr int kDecorationSlackH = 60;
+    // The sizer's own natural minimum (computed just above, ~1114x768) is more of a "comfortable"
+    // size than a hard requirement, so the minimum height is lowered to 500 (the settings scroll
+    // vertically, see UpdateParamsPanelHeight). The minimum width is not lowered below what the
+    // settings need: they are two columns side by side, and a frame narrower than that cuts the
+    // right-hand column off (910 px in English, more in German - NaturalWidth() knows). The 8 are
+    // the panel's margin in the frame. On a screen narrower than that, the screen wins and the
+    // panel scrolls horizontally.
+    const int min_frame_width =
+        std::min(params_->NaturalWidth() + 8, wxDisplay().GetClientArea().GetWidth() - kDecorationSlackW);
+    SetMinSize(wxSize(min_frame_width, 500));
 
     // Restore the last window geometry if there is one (saved when the window
     // closes and by "Save current settings"); otherwise fall back to a
@@ -398,10 +403,6 @@ void MainFrame::Init() {
     long win_w, win_h, win_x, win_y;
     bool have_geometry = cfg->Read("Defaults/WindowWidth", &win_w) && cfg->Read("Defaults/WindowHeight", &win_h) &&
                          cfg->Read("Defaults/WindowX", &win_x) && cfg->Read("Defaults/WindowY", &win_y);
-    // Frame decorations are not known before the window is shown; leave room
-    // for a title bar and a bit of border.
-    constexpr int kDecorationSlackW = 20;
-    constexpr int kDecorationSlackH = 60;
     int saved_display = wxNOT_FOUND;
     if (have_geometry && win_w > 0 && win_h > 0) {
         // Only trust the saved position if its title-bar area is still on a
@@ -410,7 +411,9 @@ void MainFrame::Init() {
     }
     if (saved_display != wxNOT_FOUND) {
         wxRect area = wxDisplay(static_cast<unsigned>(saved_display)).GetClientArea();
-        int w = std::min(static_cast<int>(win_w), area.GetWidth());
+        // Never narrower than the settings need (a size saved by an older version, or by a window
+        // manager that restored a maximized window too small, would cut off the right-hand column).
+        int w = std::min(std::max(static_cast<int>(win_w), min_frame_width), area.GetWidth());
         int h = std::min(static_cast<int>(win_h), area.GetHeight());
         int x = std::clamp(static_cast<int>(win_x), area.GetLeft(), std::max(area.GetLeft(), area.GetRight() - w + 1));
         int y = std::clamp(static_cast<int>(win_y), area.GetTop(), std::max(area.GetTop(), area.GetBottom() - h + 1));
@@ -431,7 +434,7 @@ void MainFrame::Init() {
         int w = std::min(std::max({best.GetWidth(), 900, params_width}), area.GetWidth() - kDecorationSlackW);
         int h = std::min(std::max(best.GetHeight() + preview_shortfall + kRoomForPictures, 820),
                          area.GetHeight() - kDecorationSlackH);
-        SetSize(wxSize(std::max(w, 700), std::max(h, 500)));
+        SetSize(wxSize(std::max(w, min_frame_width), std::max(h, 500)));
         CentreOnScreen();
     }
     UpdateParamsPanelHeight();

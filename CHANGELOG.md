@@ -11,6 +11,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **GUI**: the window can no longer be made narrower than the settings below the pictures are wide
+  (910 px in English, 934 px in German). Before, the right-hand column of the settings was cut off and could
+  not be reached, for example after maximizing the window and restoring it, or with a window size saved by an
+  earlier version. ([#22](https://github.com/ravvbit/renderham/issues/22))
+
 ## [0.2.0] - 2026-11-30
 
 The first release with ready-made downloads for Windows, macOS and Linux, and many additions to the GUI.
