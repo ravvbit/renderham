@@ -208,6 +208,13 @@ void ParameterPanel::BuildCropBox(wxSizer* parent_sizer) {
     ratio_row->Add(crop_ratio_choice_, 1);
     box->Add(ratio_row, 0, wxEXPAND | wxALL, kPad);
 
+    crop_integer_scale_ = new wxCheckBox(box->GetStaticBox(), wxID_ANY, _("Integer scaling only"));
+    crop_integer_scale_->SetToolTip(
+        _("The crop box is always a whole multiple of the target resolution (1x, 2x, 3x ...), so every target "
+          "pixel stands for the same block of source pixels. The box then has the ratio of the target "
+          "resolution, and the unit is pixels."));
+    box->Add(crop_integer_scale_, 0, wxLEFT | wxRIGHT | wxBOTTOM, kPad);
+
     parent_sizer->Add(box, 0, wxEXPAND | wxBOTTOM, kBoxGap);
 
     crop_enable_->Bind(wxEVT_CHECKBOX, &ParameterPanel::OnCropEnableToggled, this);
@@ -218,6 +225,7 @@ void ParameterPanel::BuildCropBox(wxSizer* parent_sizer) {
     }
     crop_ratio_lock_->Bind(wxEVT_CHECKBOX, &ParameterPanel::OnCropRatioLockToggled, this);
     crop_ratio_choice_->Bind(wxEVT_CHOICE, &ParameterPanel::OnCropRatioPresetChanged, this);
+    crop_integer_scale_->Bind(wxEVT_CHECKBOX, &ParameterPanel::OnCropIntegerScaleToggled, this);
 }
 
 void ParameterPanel::BuildAnimationBox(wxSizer* parent_sizer) {
@@ -378,6 +386,8 @@ void ParameterPanel::BuildResolutionBox(wxSizer* parent_sizer) {
     parent_sizer->Add(box, 0, wxEXPAND);
 
     resolution_preset_->Bind(wxEVT_CHOICE, &ParameterPanel::OnResolutionPresetChanged, this);
+    custom_width_->Bind(wxEVT_SPINCTRL, &ParameterPanel::OnCustomResolutionChanged, this);
+    custom_height_->Bind(wxEVT_SPINCTRL, &ParameterPanel::OnCustomResolutionChanged, this);
     fit_mode_->Bind(wxEVT_RADIOBOX, &ParameterPanel::OnFitModeChanged, this);
     pixel_aspect_->Bind(wxEVT_SLIDER, &ParameterPanel::OnPixelAspectChanged, this);
     UpdatePixelAspectEnabled();
@@ -651,10 +661,18 @@ void ParameterPanel::BuildOutputBox(wxSizer* parent_sizer) {
 
 void ParameterPanel::OnCropEnableToggled(wxCommandEvent&) {
     UpdateCropControlsEnabled();
+    // "Integer scaling only" stays ticked while crop is off, and the target may have changed since.
+    if (IsCropIntegerScale()) SnapCropToIntegerScale(aic::IntegerScaleDriver::Width);
     NotifyCropChanged();
 }
 
 void ParameterPanel::OnCropUnitChanged(wxCommandEvent&) {
+    ConvertCropUnits();
+    UpdateCropSpinRanges();
+    NotifyCropChanged();
+}
+
+void ParameterPanel::ConvertCropUnits() {
     // Preserve the actual pixel rectangle across the unit switch -
     // otherwise flipping px<->% would silently reinterpret the same
     // numbers as a different rectangle (and visibly jump the rubber-band).
@@ -671,12 +689,16 @@ void ParameterPanel::OnCropUnitChanged(wxCommandEvent&) {
         convert(crop_y_, src_height_);
     }
     crop_last_unit_percent_ = now_pct;
-    UpdateCropSpinRanges();
-    NotifyCropChanged();
 }
 
 void ParameterPanel::OnCropSpinChanged(wxSpinDoubleEvent& event) {
-    if (IsCropRatioLocked()) {
+    if (IsCropIntegerScale()) {
+        if (event.GetId() == crop_w_->GetId()) {
+            SnapCropToIntegerScale(aic::IntegerScaleDriver::Width);
+        } else if (event.GetId() == crop_h_->GetId()) {
+            SnapCropToIntegerScale(aic::IntegerScaleDriver::Height);
+        }
+    } else if (IsCropRatioLocked()) {
         if (event.GetId() == crop_w_->GetId()) {
             ApplyRatioFromWidth();
         } else if (event.GetId() == crop_h_->GetId()) {
@@ -697,6 +719,59 @@ void ParameterPanel::OnCropRatioPresetChanged(wxCommandEvent&) {
     NotifyCropChanged();
 }
 
+void ParameterPanel::OnCropIntegerScaleToggled(wxCommandEvent&) {
+    if (crop_integer_scale_->GetValue()) {
+        // Whole multiples only make sense in pixels: a percentage of the source is no multiple of
+        // anything. The pixel rectangle stays the same until it is snapped just below.
+        if (crop_unit_pct_->GetValue()) {
+            crop_unit_px_->SetValue(true);
+            crop_unit_pct_->SetValue(false);
+            ConvertCropUnits();
+            UpdateCropSpinRanges();
+        }
+    }
+    UpdateCropControlsEnabled();
+    UpdateCropSpinRanges();
+    UpdateCropSpinSteps();
+    if (crop_integer_scale_->GetValue()) SnapCropToIntegerScale(aic::IntegerScaleDriver::Width);
+    NotifyCropChanged();
+}
+
+void ParameterPanel::SnapCropToIntegerScale(aic::IntegerScaleDriver driver) {
+    const wxSize target = GetTargetSize();
+    if (target.GetWidth() <= 0 || target.GetHeight() <= 0) return;
+    aic::IntegerScaleBox box = aic::snap_to_integer_scale(crop_w_->GetValue(), crop_h_->GetValue(), target.GetWidth(),
+                                                          target.GetHeight(), driver);
+    // The spinners stop at their maximum (see UpdateCropSpinRanges). Taking the largest factor that
+    // still fits keeps the box a whole multiple, where a cut-off value would not be one.
+    const int fits = static_cast<int>(std::min(crop_w_->GetMax() / target.GetWidth(),
+                                               crop_h_->GetMax() / target.GetHeight()));
+    if (fits >= 1 && box.factor > fits) {
+        box.factor = fits;
+        box.width = fits * target.GetWidth();
+        box.height = fits * target.GetHeight();
+    }
+    crop_w_->SetValue(box.width);
+    crop_h_->SetValue(box.height);
+}
+
+void ParameterPanel::UpdateCropSpinSteps() {
+    const bool integer = crop_integer_scale_->GetValue();
+    const wxSize target = GetTargetSize();
+    crop_w_->SetIncrement(integer ? target.GetWidth() : 1);
+    crop_h_->SetIncrement(integer ? target.GetHeight() : 1);
+}
+
+void ParameterPanel::OnTargetSizeChanged() {
+    if (!crop_integer_scale_->GetValue()) return;
+    UpdateCropSpinRanges();
+    UpdateCropSpinSteps();
+    if (crop_enable_->GetValue()) {
+        SnapCropToIntegerScale(aic::IntegerScaleDriver::Width);
+        NotifyCropChanged();
+    }
+}
+
 void ParameterPanel::NotifyCropChanged() {
     // If a keyframe is currently selected, any edit to the crop rect
     // (spinners, rubber-band drag, ratio-lock snap - everything funnels
@@ -712,7 +787,12 @@ void ParameterPanel::NotifyCropChanged() {
     NotifyOptionsChanged();
 }
 
-void ParameterPanel::OnResolutionPresetChanged(wxCommandEvent&) { UpdateCustomResolutionEnabled(); }
+void ParameterPanel::OnResolutionPresetChanged(wxCommandEvent&) {
+    UpdateCustomResolutionEnabled();
+    OnTargetSizeChanged();
+}
+
+void ParameterPanel::OnCustomResolutionChanged(wxSpinEvent&) { OnTargetSizeChanged(); }
 
 void ParameterPanel::OnPaletteIterationsChanged(wxCommandEvent&) {
     palette_iterations_label_->SetLabel(
@@ -924,14 +1004,18 @@ void ParameterPanel::NotifyPaletteGenerated(const aic::Palette& palette) {
 void ParameterPanel::UpdateCropControlsEnabled() {
     bool on = crop_enable_->GetValue();
     for (auto* c : {crop_w_, crop_h_, crop_x_, crop_y_}) c->Enable(on);
-    crop_unit_px_->Enable(on);
-    crop_unit_pct_->Enable(on);
+    // Integer scaling works in pixels, so the unit is fixed while it is on.
+    const bool integer = crop_integer_scale_->GetValue();
+    crop_unit_px_->Enable(on && !integer);
+    crop_unit_pct_->Enable(on && !integer);
+    crop_integer_scale_->Enable(on);
     UpdateCropRatioControlsEnabled();
     UpdateKeyframeControlsEnabled();
 }
 
 void ParameterPanel::UpdateCropRatioControlsEnabled() {
-    bool on = crop_enable_->GetValue();
+    // With integer scaling the box has the target's ratio, so the ratio lock has nothing to add.
+    bool on = crop_enable_->GetValue() && !crop_integer_scale_->GetValue();
     crop_ratio_lock_->Enable(on);
     crop_ratio_choice_->Enable(on && crop_ratio_lock_->GetValue());
 }
@@ -1069,6 +1153,12 @@ void ParameterPanel::UpdateCropSpinRanges() {
     // still be moved far enough to fully clear either edge.
     double max_w = src_w * 4.0;
     double max_h = src_h * 4.0;
+    if (crop_integer_scale_->GetValue() && !pct) {
+        // A box of the target's own size (1x) must always fit in, however small the source is.
+        const wxSize target = GetTargetSize();
+        max_w = std::max(max_w, static_cast<double>(target.GetWidth()));
+        max_h = std::max(max_h, static_cast<double>(target.GetHeight()));
+    }
     crop_w_->SetRange(0, max_w);
     crop_h_->SetRange(0, max_h);
     // X/Y allow negative values too, so the crop box can extend past
@@ -1125,9 +1215,24 @@ void ParameterPanel::ApplySourceTransform(const aic::ImageTransform& delta, int 
     crop_h_->SetValue(to_unit(crop_px.h, src_height_));
 }
 
-bool ParameterPanel::IsCropRatioLocked() const { return crop_enable_->GetValue() && crop_ratio_lock_->GetValue(); }
+bool ParameterPanel::IsCropRatioLocked() const {
+    return crop_enable_->GetValue() && (crop_ratio_lock_->GetValue() || crop_integer_scale_->GetValue());
+}
+
+bool ParameterPanel::IsCropIntegerScale() const { return crop_enable_->GetValue() && crop_integer_scale_->GetValue(); }
+
+wxSize ParameterPanel::GetTargetSize() const {
+    int sel = resolution_preset_->GetSelection();
+    bool is_custom = (sel == wxNOT_FOUND) || (static_cast<size_t>(sel) == presets_.size() - 1);
+    if (is_custom) return wxSize(custom_width_->GetValue(), custom_height_->GetValue());
+    return wxSize(presets_[static_cast<size_t>(sel)].width, presets_[static_cast<size_t>(sel)].height);
+}
 
 double ParameterPanel::GetCropAspectRatio() const {
+    if (crop_integer_scale_->GetValue()) {
+        const wxSize target = GetTargetSize();
+        return target.GetHeight() > 0 ? static_cast<double>(target.GetWidth()) / target.GetHeight() : 1.0;
+    }
     int sel = crop_ratio_choice_->GetSelection();
     if (sel == wxNOT_FOUND || static_cast<size_t>(sel) >= ratio_presets_.size()) return 1.0;
     const auto& p = ratio_presets_[static_cast<size_t>(sel)];
@@ -1193,15 +1298,9 @@ aic::ConversionOptions ParameterPanel::GetOptions() const {
         opts.crop = spec;
     }
 
-    int sel = resolution_preset_->GetSelection();
-    bool is_custom = (sel == wxNOT_FOUND) || (static_cast<size_t>(sel) == presets_.size() - 1);
-    if (is_custom) {
-        opts.target_width = custom_width_->GetValue();
-        opts.target_height = custom_height_->GetValue();
-    } else {
-        opts.target_width = presets_[static_cast<size_t>(sel)].width;
-        opts.target_height = presets_[static_cast<size_t>(sel)].height;
-    }
+    const wxSize target = GetTargetSize();
+    opts.target_width = target.GetWidth();
+    opts.target_height = target.GetHeight();
 
     switch (fit_mode_->GetSelection()) {
         case 0: opts.fit_mode = aic::FitMode::Fit; break;

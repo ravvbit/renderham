@@ -92,6 +92,12 @@ aic_link_whole_archive(test_canvas_mapping renderhamlib)
 target_compile_features(test_canvas_mapping PRIVATE cxx_std_17)
 add_test(NAME canvas_mapping COMMAND test_canvas_mapping)
 
+# The crop box of the GUI's "Integer scaling only": a whole multiple of the target resolution.
+add_executable(test_integer_scale test_integer_scale.cpp)
+aic_link_whole_archive(test_integer_scale renderhamlib)
+target_compile_features(test_integer_scale PRIVATE cxx_std_17)
+add_test(NAME integer_scale COMMAND test_integer_scale)
+
 # File names with non-ASCII characters (umlauts, accents, CJK) in every place that opens a file.
 add_executable(test_unicode_paths test_unicode_paths.cpp)
 aic_link_whole_archive(test_unicode_paths renderhamlib)

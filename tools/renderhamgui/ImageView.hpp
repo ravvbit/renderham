@@ -86,6 +86,13 @@ public:
         crop_ratio_ = ratio;
     }
 
+    // "Integer scaling only": while the ratio lock above is on and `target` has an area, the
+    // box a resize drag produces is snapped to the nearest whole multiple of `target` (see
+    // aic::snap_to_integer_scale). An empty size switches it off. As with the lock, the
+    // caller mirrors ParameterPanel's state over; the ratio lock should carry the target's
+    // own ratio in that case.
+    void SetCropIntegerScale(wxSize target) { crop_integer_target_ = target; }
+
     // Anisotropic display-only compression of the vertical axis - 1.0
     // (default) renders normally, 0.5 renders every row at half its
     // normal height while the horizontal axis is untouched. Used to
@@ -170,6 +177,7 @@ private:
     wxPoint drag_start_image_pt_;
     bool crop_ratio_locked_ = false;
     double crop_ratio_ = 1.0;  // width / height
+    wxSize crop_integer_target_;  // empty: no integer scaling
 
     static constexpr double kMinZoom = 0.05;
     static constexpr double kMaxZoom = 32.0;

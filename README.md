@@ -127,7 +127,12 @@ shows what each profile sets; a profile never touches dithering, size or color c
 
 ### Getting the picture into shape
 
-* **Crop** before scaling, in pixels or percent (`--crop WxH+X+Y`, or a rubber band in the GUI).
+* **Crop** before scaling, in pixels or percent (`--crop WxH+X+Y`, or a rubber band in the GUI). The GUI
+  can lock the box to an aspect ratio, or, with **Integer scaling only**, make it a whole multiple of the
+  target resolution – 1×, 2×, 3× … – so that every target pixel stands for the same block of source pixels
+  (for a target of 100×50 the box is 100×50, 200×100, 300×150 …). The box keeps the target's ratio then,
+  and the spinners and the rubber band step from multiple to multiple. A pixel aspect other than 1.00
+  scales one direction by a fraction again, so leave it at 1.00 for exact blocks.
 * **Fit modes**: `fit` (letterbox), `fill` (crop to fill) or `stretch`; **pixel aspect** correction
   for the non-square pixels of Amiga display modes.
 * **Rotate and mirror** the source; JPEG **EXIF orientation** is honored, and transparent areas of
