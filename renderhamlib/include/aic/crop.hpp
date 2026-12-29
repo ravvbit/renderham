@@ -62,4 +62,29 @@ std::optional<CropBox> resolve_crop_box(int src_width, int src_height, const Cro
 std::optional<Image> crop_image(const Image& src, const CropSpec& spec, RGBf fill_color = {},
                                  std::string* error_out = nullptr);
 
+// Integer scaling: a crop box whose size is a whole multiple of the target resolution, i.e.
+// `factor` x target_width by `factor` x target_height. Scaled to the target (Stretch, or
+// Fit/Fill with square pixels), every target pixel stands for one block of factor x factor
+// source pixels and sits at the middle of it, so the sampling grid is the same everywhere in
+// the picture. (The resampling filter still looks beyond the block; this is about where the
+// target pixels land, not about averaging exactly one block.)
+struct IntegerScaleBox {
+    int factor = 1;
+    int width = 0, height = 0;
+};
+
+// Which side of the box the user is changing, and so decides the factor.
+enum class IntegerScaleDriver {
+    Width,   // the factor follows the requested width (the height is only derived)
+    Height,  // the factor follows the requested height
+    Larger,  // the factor follows the side that asks for the bigger box (a corner drag)
+};
+
+// The box of the nearest whole multiple of the target size (halves round up) for the requested
+// box size, which may be fractional. The factor is at least 1: a box smaller than the target
+// would have to be scaled up, which is not an integer reduction. A request that is not a
+// finite number, or a target without area, gives factor 1 (and the target's own size).
+IntegerScaleBox snap_to_integer_scale(double requested_width, double requested_height, int target_width,
+                                       int target_height, IntegerScaleDriver driver);
+
 }  // namespace aic

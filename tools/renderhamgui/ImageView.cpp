@@ -9,6 +9,8 @@
 
 #include <wx/settings.h>
 
+#include "aic/crop.hpp"
+
 ImageView::ImageView(wxWindow* parent)
     : wxScrolledWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_SUNKEN | wxVSCROLL | wxHSCROLL) {
     UpdateBackgroundColour();
@@ -345,6 +347,16 @@ wxRect ImageView::ResizeWithLockedRatio(Handle handle, const wxRect& start, wxPo
     }
     new_w = std::max(2.0, new_w);
     new_h = std::max(2.0, new_h);
+    int box_w = static_cast<int>(std::lround(new_w));
+    int box_h = static_cast<int>(std::lround(new_h));
+    if (crop_integer_target_.GetWidth() > 0 && crop_integer_target_.GetHeight() > 0) {
+        // The ratio lock carries the target's ratio, so both sides ask for the same factor.
+        const aic::IntegerScaleBox snapped =
+            aic::snap_to_integer_scale(new_w, new_h, crop_integer_target_.GetWidth(),
+                                       crop_integer_target_.GetHeight(), aic::IntegerScaleDriver::Larger);
+        box_w = snapped.width;
+        box_h = snapped.height;
+    }
 
     // Deliberately no longer clamped against the image bounds here -
     // see ClampRectToImage for why (the crop box needs to be able to
@@ -353,9 +365,9 @@ wxRect ImageView::ResizeWithLockedRatio(Handle handle, const wxRect& start, wxPo
     // (keeping the ratio) whenever the anchor-relative size would have
     // exceeded the image dimensions; that whole step is gone now.
 
-    int rx = anchor_left ? ax : static_cast<int>(std::lround(ax - new_w));
-    int ry = anchor_top ? ay : static_cast<int>(std::lround(ay - new_h));
-    return wxRect(rx, ry, static_cast<int>(std::lround(new_w)), static_cast<int>(std::lround(new_h)));
+    int rx = anchor_left ? ax : ax - box_w;
+    int ry = anchor_top ? ay : ay - box_h;
+    return wxRect(rx, ry, box_w, box_h);
 }
 
 ImageView::Handle ImageView::HitTestOverlay(wxPoint logical_pt) const {

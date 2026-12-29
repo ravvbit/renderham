@@ -96,14 +96,26 @@ public:
     // its pause timer each time.
     void SetOptionsChangedCallback(std::function<void()> cb) { options_changed_cb_ = std::move(cb); }
 
-    // Whether crop is enabled AND the aspect-ratio lock is checked -
-    // this is what ImageView's rubber-band drag consults to decide
-    // whether it needs to preserve the ratio while resizing.
+    // Whether crop is enabled AND the box keeps a fixed ratio: either the
+    // aspect-ratio lock is checked, or "Integer scaling only" is on (the box
+    // then always has the ratio of the target resolution). This is what
+    // ImageView's rubber-band drag consults to decide whether it needs to
+    // preserve the ratio while resizing.
     bool IsCropRatioLocked() const;
 
-    // Current locked ratio (width / height) from the selected preset.
+    // Current locked ratio (width / height): the selected preset, or the
+    // target resolution's own ratio with "Integer scaling only".
     // Only meaningful when IsCropRatioLocked() is true.
     double GetCropAspectRatio() const;
+
+    // "Integer scaling only" is checked (and crop is enabled): the crop box is
+    // always a whole multiple of the target resolution (1x, 2x, 3x ...), see
+    // aic::snap_to_integer_scale.
+    bool IsCropIntegerScale() const;
+
+    // The target resolution as the resolution choice and the custom fields
+    // describe it right now.
+    wxSize GetTargetSize() const;
 
     // Reads every control this class owns EXCEPT crop (crop is always
     // per-image, never a saved default) from wxConfig and applies it.
@@ -201,6 +213,7 @@ private:
     void OnCropSpinChanged(wxSpinDoubleEvent&);
     void OnCropRatioLockToggled(wxCommandEvent&);
     void OnCropRatioPresetChanged(wxCommandEvent&);
+    void OnCropIntegerScaleToggled(wxCommandEvent&);
     void OnAddKeyframe(wxCommandEvent&);
     // Shared by OnAddKeyframe and the auto-seeded first keyframe when
     // Animation gets enabled with no keyframes yet (see
@@ -211,6 +224,7 @@ private:
     void OnAnimationEnableToggled(wxCommandEvent&);
     void OnPlayPreviewClicked(wxCommandEvent&);
     void OnResolutionPresetChanged(wxCommandEvent&);
+    void OnCustomResolutionChanged(wxSpinEvent&);
     void OnFitModeChanged(wxCommandEvent&);
     void OnPaletteIterationsChanged(wxCommandEvent&);
     // "Quality profile": picking one writes its quantizer, refinement passes and lookahead into the
@@ -270,6 +284,17 @@ private:
     // source dimensions, so the ratio only makes sense in pixels).
     void ApplyRatioFromWidth();
     void ApplyRatioFromHeight();
+    // Switches the crop values from the unit they were last shown in to the unit now selected,
+    // keeping the same pixel rectangle (shared by the unit buttons and "Integer scaling only").
+    void ConvertCropUnits();
+    // "Integer scaling only": sets width and height (in pixels) to the nearest whole multiple of
+    // the target resolution, the factor following `driver`, and keeps x and y.
+    void SnapCropToIntegerScale(aic::IntegerScaleDriver driver);
+    // With "Integer scaling only" the width and height spinners step by the target's width and
+    // height; otherwise by one. Called whenever either the option or the target size changes.
+    void UpdateCropSpinSteps();
+    // The target resolution changed: with "Integer scaling only" the box follows it.
+    void OnTargetSizeChanged();
 
     int src_width_ = 0, src_height_ = 0;
     std::vector<ResolutionPreset> presets_;
@@ -297,6 +322,7 @@ private:
     wxRadioButton *crop_unit_px_ = nullptr, *crop_unit_pct_ = nullptr;
     wxCheckBox* crop_ratio_lock_ = nullptr;
     wxChoice* crop_ratio_choice_ = nullptr;
+    wxCheckBox* crop_integer_scale_ = nullptr;
 
     // Preparation for the interpolated-animation feature: each
     // keyframe is just a captured crop rectangle in source-pixel

@@ -98,4 +98,29 @@ std::optional<Image> crop_image(const Image& src, const CropSpec& spec, RGBf fil
     return out;
 }
 
+IntegerScaleBox snap_to_integer_scale(double requested_width, double requested_height, int target_width,
+                                       int target_height, IntegerScaleDriver driver) {
+    IntegerScaleBox box;
+    box.width = target_width;
+    box.height = target_height;
+    if (target_width <= 0 || target_height <= 0) return box;
+
+    const double by_width = requested_width / target_width;
+    const double by_height = requested_height / target_height;
+    double wanted = by_width;
+    switch (driver) {
+        case IntegerScaleDriver::Width: wanted = by_width; break;
+        case IntegerScaleDriver::Height: wanted = by_height; break;
+        case IntegerScaleDriver::Larger: wanted = std::max(by_width, by_height); break;
+    }
+    if (!std::isfinite(wanted)) return box;
+
+    // The upper limit only keeps the products in the range of an int for any target size.
+    constexpr double kMaxFactor = 65536.0;
+    box.factor = static_cast<int>(std::clamp(std::floor(wanted + 0.5), 1.0, kMaxFactor));
+    box.width = box.factor * target_width;
+    box.height = box.factor * target_height;
+    return box;
+}
+
 }  // namespace aic

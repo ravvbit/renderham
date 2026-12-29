@@ -1288,6 +1288,7 @@ void MainFrame::SyncCropOverlayFromParams() {
     syncing_crop_ = true;
     source_view_->SetCropOverlay(params_->GetCropPixelRect());
     source_view_->SetCropAspectRatioLock(params_->IsCropRatioLocked(), params_->GetCropAspectRatio());
+    source_view_->SetCropIntegerScale(params_->IsCropIntegerScale() ? params_->GetTargetSize() : wxSize());
     syncing_crop_ = false;
 }
 
