@@ -96,21 +96,22 @@ public:
     // its pause timer each time.
     void SetOptionsChangedCallback(std::function<void()> cb) { options_changed_cb_ = std::move(cb); }
 
-    // Whether crop is enabled AND the box keeps a fixed ratio: either the
-    // aspect-ratio lock is checked, or "Integer scaling only" is on (the box
-    // then always has the ratio of the target resolution). This is what
-    // ImageView's rubber-band drag consults to decide whether it needs to
-    // preserve the ratio while resizing.
+    // Whether crop is enabled AND the aspect-ratio lock is checked. This is
+    // what ImageView's rubber-band drag consults to decide whether it needs
+    // to preserve the ratio while resizing.
     bool IsCropRatioLocked() const;
 
     // Current locked ratio (width / height): the selected preset, or the
-    // target resolution's own ratio with "Integer scaling only".
+    // target resolution's own ratio with "Integer scaling only" (the lock
+    // then means one factor for both sides).
     // Only meaningful when IsCropRatioLocked() is true.
     double GetCropAspectRatio() const;
 
-    // "Integer scaling only" is checked (and crop is enabled): the crop box is
-    // always a whole multiple of the target resolution (1x, 2x, 3x ...), see
-    // aic::snap_to_integer_scale.
+    // "Integer scaling only" is checked (and crop is enabled): the width of
+    // the crop box is always a whole multiple of the target width and its
+    // height one of the target height (1x, 2x, 3x ...), set separately - or
+    // with one common factor while the aspect-ratio lock is checked. See
+    // aic::snap_to_multiple and aic::snap_to_integer_scale.
     bool IsCropIntegerScale() const;
 
     // The target resolution as the resolution choice and the custom fields
@@ -288,7 +289,9 @@ private:
     // keeping the same pixel rectangle (shared by the unit buttons and "Integer scaling only").
     void ConvertCropUnits();
     // "Integer scaling only": sets width and height (in pixels) to the nearest whole multiple of
-    // the target resolution, the factor following `driver`, and keeps x and y.
+    // the target's width and height, and keeps x and y. Each side is snapped on its own, unless
+    // the aspect-ratio lock is checked: then both get one factor (the target's ratio), following
+    // the side `driver` names.
     void SnapCropToIntegerScale(aic::IntegerScaleDriver driver);
     // With "Integer scaling only" the width and height spinners step by the target's width and
     // height; otherwise by one. Called whenever either the option or the target size changes.

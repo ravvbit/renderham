@@ -123,4 +123,11 @@ IntegerScaleBox snap_to_integer_scale(double requested_width, double requested_h
     return box;
 }
 
+int snap_to_multiple(double requested, int unit) {
+    if (unit <= 0) return 0;
+    if (!std::isfinite(requested)) return unit;
+    constexpr double kMaxFactor = 65536.0;  // as in snap_to_integer_scale
+    return static_cast<int>(std::clamp(std::floor(requested / unit + 0.5), 1.0, kMaxFactor)) * unit;
+}
+
 }  // namespace aic

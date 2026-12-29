@@ -13,12 +13,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- **GUI**: **Integer scaling only** in the *Crop* box. The crop box is then always a whole multiple of the
-  target resolution (for 100×50: 100×50, 200×100, 300×150 …), so every target pixel stands for the same
-  block of source pixels. It works with the spinners (they step by the target's width and height), typed
-  values and the rubber band, and follows a change of the target resolution. The box has the target's
-  ratio while it is on (the aspect-ratio lock is greyed out) and the unit is pixels. Not saved with the
-  settings, like the other crop controls.
+- **GUI**: **Integer scaling only** in the *Crop* box. The width of the crop box is then always a whole
+  multiple of the target width and its height a whole multiple of the target height (for 100×50: widths 100,
+  200, 300 … and heights 50, 100, 150 …), so every target pixel stands for the same block of source pixels.
+  Width and height are still set separately; with **Lock aspect ratio** ticked as well, both get the same
+  factor (the box has the target's ratio). It works with the spinners (they step by the target's width and
+  height), typed values and the rubber band, and follows a change of the target resolution. The unit is
+  pixels while it is on. Not saved with the settings, like the other crop controls.
 
 ### Fixed
 

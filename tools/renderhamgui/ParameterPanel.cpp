@@ -210,9 +210,10 @@ void ParameterPanel::BuildCropBox(wxSizer* parent_sizer) {
 
     crop_integer_scale_ = new wxCheckBox(box->GetStaticBox(), wxID_ANY, _("Integer scaling only"));
     crop_integer_scale_->SetToolTip(
-        _("The crop box is always a whole multiple of the target resolution (1x, 2x, 3x ...), so every target "
-          "pixel stands for the same block of source pixels. The box then has the ratio of the target "
-          "resolution, and the unit is pixels."));
+        _("The width of the crop box is always a whole multiple of the target width and its height a whole "
+          "multiple of the target height (1x, 2x, 3x ...), so every target pixel stands for the same block of "
+          "source pixels. Width and height are set separately. With \"Lock aspect ratio\" ticked, both use the "
+          "same factor, and the box has the ratio of the target resolution. The unit is pixels."));
     box->Add(crop_integer_scale_, 0, wxLEFT | wxRIGHT | wxBOTTOM, kPad);
 
     parent_sizer->Add(box, 0, wxEXPAND | wxBOTTOM, kBoxGap);
@@ -710,7 +711,14 @@ void ParameterPanel::OnCropSpinChanged(wxSpinDoubleEvent& event) {
 
 void ParameterPanel::OnCropRatioLockToggled(wxCommandEvent&) {
     UpdateCropRatioControlsEnabled();
-    if (crop_ratio_lock_->GetValue()) ApplyRatioFromWidth();
+    if (crop_ratio_lock_->GetValue()) {
+        // With integer scaling, the lock means one factor for both sides.
+        if (IsCropIntegerScale()) {
+            SnapCropToIntegerScale(aic::IntegerScaleDriver::Width);
+        } else {
+            ApplyRatioFromWidth();
+        }
+    }
     NotifyCropChanged();
 }
 
@@ -740,19 +748,31 @@ void ParameterPanel::OnCropIntegerScaleToggled(wxCommandEvent&) {
 void ParameterPanel::SnapCropToIntegerScale(aic::IntegerScaleDriver driver) {
     const wxSize target = GetTargetSize();
     if (target.GetWidth() <= 0 || target.GetHeight() <= 0) return;
-    aic::IntegerScaleBox box = aic::snap_to_integer_scale(crop_w_->GetValue(), crop_h_->GetValue(), target.GetWidth(),
-                                                          target.GetHeight(), driver);
     // The spinners stop at their maximum (see UpdateCropSpinRanges). Taking the largest factor that
     // still fits keeps the box a whole multiple, where a cut-off value would not be one.
-    const int fits = static_cast<int>(std::min(crop_w_->GetMax() / target.GetWidth(),
-                                               crop_h_->GetMax() / target.GetHeight()));
-    if (fits >= 1 && box.factor > fits) {
-        box.factor = fits;
-        box.width = fits * target.GetWidth();
-        box.height = fits * target.GetHeight();
+    const int fits_w = static_cast<int>(crop_w_->GetMax() / target.GetWidth());
+    const int fits_h = static_cast<int>(crop_h_->GetMax() / target.GetHeight());
+    if (crop_ratio_lock_->GetValue()) {
+        // Locked ratio: one factor for both sides, the box has the target's ratio.
+        aic::IntegerScaleBox box = aic::snap_to_integer_scale(crop_w_->GetValue(), crop_h_->GetValue(),
+                                                              target.GetWidth(), target.GetHeight(), driver);
+        const int fits = std::min(fits_w, fits_h);
+        if (fits >= 1 && box.factor > fits) {
+            box.factor = fits;
+            box.width = fits * target.GetWidth();
+            box.height = fits * target.GetHeight();
+        }
+        crop_w_->SetValue(box.width);
+        crop_h_->SetValue(box.height);
+        return;
     }
-    crop_w_->SetValue(box.width);
-    crop_h_->SetValue(box.height);
+    // Free ratio: each side on its own.
+    int w = aic::snap_to_multiple(crop_w_->GetValue(), target.GetWidth());
+    int h = aic::snap_to_multiple(crop_h_->GetValue(), target.GetHeight());
+    if (fits_w >= 1) w = std::min(w, fits_w * target.GetWidth());
+    if (fits_h >= 1) h = std::min(h, fits_h * target.GetHeight());
+    crop_w_->SetValue(w);
+    crop_h_->SetValue(h);
 }
 
 void ParameterPanel::UpdateCropSpinSteps() {
@@ -1014,10 +1034,11 @@ void ParameterPanel::UpdateCropControlsEnabled() {
 }
 
 void ParameterPanel::UpdateCropRatioControlsEnabled() {
-    // With integer scaling the box has the target's ratio, so the ratio lock has nothing to add.
-    bool on = crop_enable_->GetValue() && !crop_integer_scale_->GetValue();
+    // With integer scaling the lock means "same factor for both sides", which gives the target's
+    // ratio, so the choice of a ratio has no part in it.
+    const bool on = crop_enable_->GetValue();
     crop_ratio_lock_->Enable(on);
-    crop_ratio_choice_->Enable(on && crop_ratio_lock_->GetValue());
+    crop_ratio_choice_->Enable(on && crop_ratio_lock_->GetValue() && !crop_integer_scale_->GetValue());
 }
 
 void ParameterPanel::UpdateKeyframeControlsEnabled() {
@@ -1216,7 +1237,7 @@ void ParameterPanel::ApplySourceTransform(const aic::ImageTransform& delta, int 
 }
 
 bool ParameterPanel::IsCropRatioLocked() const {
-    return crop_enable_->GetValue() && (crop_ratio_lock_->GetValue() || crop_integer_scale_->GetValue());
+    return crop_enable_->GetValue() && crop_ratio_lock_->GetValue();
 }
 
 bool ParameterPanel::IsCropIntegerScale() const { return crop_enable_->GetValue() && crop_integer_scale_->GetValue(); }

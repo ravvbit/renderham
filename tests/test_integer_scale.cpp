@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
-// Tests for aic::snap_to_integer_scale (aic/crop.hpp): the crop box of the GUI's "Integer scaling
-// only" option, a whole multiple of the target resolution.
+// Tests for aic::snap_to_multiple and aic::snap_to_integer_scale (aic/crop.hpp): the crop box of
+// the GUI's "Integer scaling only" option, whose width and height are whole multiples of the
+// target resolution's width and height - set separately, or with one common factor while the
+// aspect ratio is locked.
 //
 // Two parts: the arithmetic (which factor a requested size gives, the edge cases), and a check
 // against the real pipeline - a picture of alternating blocks, cropped to the snapped box and
 // scaled to the target, must show every block on its own target pixel, so the pixels line up
-// with the blocks at every factor.
+// with the blocks at every factor (and, with Stretch, at different factors for width and height).
 #include <cmath>
 #include <cstdio>
 #include <limits>
 #include <string>
+#include <utility>
 
 #include "aic/aic.hpp"
 
@@ -101,19 +104,51 @@ void test_arithmetic() {
     }
     check(all_multiples, "widths 1..2000: always a whole multiple of 100x50 with one factor");
     check(monotonic, "widths 1..2000: the factor never decreases with a growing request");
+
+    // Each side on its own (the box of a free ratio): 200x50 is a box for a target of 100x50.
+    check(snap_to_multiple(200, 100) == 200 && snap_to_multiple(50, 50) == 50, "snap_to_multiple: exact multiples stay");
+    check(snap_to_multiple(149, 100) == 100 && snap_to_multiple(150, 100) == 200,
+          "snap_to_multiple: 1.49 rounds down, 1.50 rounds up");
+    check(snap_to_multiple(0, 100) == 100 && snap_to_multiple(-30, 100) == 100,
+          "snap_to_multiple: at least one times the unit");
+    check(snap_to_multiple(std::numeric_limits<double>::quiet_NaN(), 50) == 50 &&
+              snap_to_multiple(std::numeric_limits<double>::infinity(), 50) == 50,
+          "snap_to_multiple: a request that is no number gives the unit");
+    check(snap_to_multiple(1e12, 64) == 65536 * 64, "snap_to_multiple: a huge request is limited");
+    check(snap_to_multiple(100, 0) == 0 && snap_to_multiple(100, -5) == 0, "snap_to_multiple: no unit, no size");
+    {
+        bool all_multiples = true, monotonic = true;
+        int last = 0;
+        for (int w = 1; w <= 2000; ++w) {
+            const int v = snap_to_multiple(w, 37);
+            if (v % 37 != 0 || v < 37) all_multiples = false;
+            if (v < last) monotonic = false;
+            last = v;
+        }
+        check(all_multiples, "lengths 1..2000: always a whole multiple of 37, at least 37");
+        check(monotonic, "lengths 1..2000: never decreases with a growing request");
+    }
+    {
+        // The two sides do not depend on each other.
+        const int w = snap_to_multiple(310, 100);
+        const int h = snap_to_multiple(60, 50);
+        check(w == 300 && h == 50, "target 100x50, request 310x60 -> 300x50  (" + std::to_string(w) + "x" +
+                                       std::to_string(h) + ")");
+    }
 }
 
-// A source of alternating light and dark blocks, `block` pixels wide and tall, `cols` x `rows` of
-// them, with `border` pixels of mid-grey around it.
-Image block_source(int cols, int rows, int block, int border) {
-    Image img(cols * block + 2 * border, rows * block + 2 * border);
+// A source of alternating light and dark blocks, `block_w` pixels wide and `block_h` tall, `cols` x
+// `rows` of them, with `border` pixels of mid-grey around it.
+Image block_source(int cols, int rows, int block_w, int block_h, int border) {
+    Image img(cols * block_w + 2 * border, rows * block_h + 2 * border);
     for (int y = 0; y < img.height(); ++y)
         for (int x = 0; x < img.width(); ++x) img.at(x, y) = RGBf{0.5f, 0.5f, 0.5f};
     for (int by = 0; by < rows; ++by)
         for (int bx = 0; bx < cols; ++bx) {
             const float v = ((bx + by) % 2 == 0) ? 1.f : 0.f;
-            for (int y = 0; y < block; ++y)
-                for (int x = 0; x < block; ++x) img.at(border + bx * block + x, border + by * block + y) = RGBf{v, v, v};
+            for (int y = 0; y < block_h; ++y)
+                for (int x = 0; x < block_w; ++x)
+                    img.at(border + bx * block_w + x, border + by * block_h + y) = RGBf{v, v, v};
         }
     return img;
 }
@@ -145,7 +180,7 @@ void test_pipeline_alignment() {
         const char* mode_name = mode == FitMode::Stretch ? "stretch" : (mode == FitMode::Fit ? "fit" : "fill");
         for (int factor = 1; factor <= 4; ++factor) {
             // One block of the source per target pixel, `factor` pixels wide and tall.
-            const Image blocks = block_source(target_w, target_h, factor, 0);
+            const Image blocks = block_source(target_w, target_h, factor, factor, 0);
             Image big(blocks.width() + 2 * border_x, blocks.height() + 2 * border_y);
             for (int y = 0; y < big.height(); ++y)
                 for (int x = 0; x < big.width(); ++x) big.at(x, y) = RGBf{0.5f, 0.5f, 0.5f};
@@ -168,10 +203,35 @@ void test_pipeline_alignment() {
         }
     }
 
+    // Width and height with different factors (a free ratio): with Stretch both sides of the box are
+    // scaled onto the target on their own, so every pixel must still show its block, whose width
+    // and height are the two factors.
+    for (const auto& [fx, fy] : {std::pair{1, 3}, std::pair{3, 1}, std::pair{2, 5}, std::pair{4, 2}, std::pair{1, 1}}) {
+        const Image blocks = block_source(target_w, target_h, fx, fy, 0);
+        Image big(blocks.width() + 2 * border_x, blocks.height() + 2 * border_y);
+        for (int y = 0; y < big.height(); ++y)
+            for (int x = 0; x < big.width(); ++x) big.at(x, y) = RGBf{0.5f, 0.5f, 0.5f};
+        for (int y = 0; y < blocks.height(); ++y)
+            for (int x = 0; x < blocks.width(); ++x) big.at(border_x + x, border_y + y) = blocks.at(x, y);
+
+        // The box as the GUI snaps it from a request that is a little off on both sides.
+        CropSpec spec;
+        spec.width = {static_cast<float>(snap_to_multiple(fx * target_w + 3, target_w)), false};
+        spec.height = {static_cast<float>(snap_to_multiple(fy * target_h - 2, target_h)), false};
+        spec.x = {static_cast<float>(border_x), false};
+        spec.y = {static_cast<float>(border_y), false};
+        const auto cropped = crop_image(big, spec);
+        const bool ok = cropped.has_value() && cropped->width() == fx * target_w &&
+                        cropped->height() == fy * target_h &&
+                        every_pixel_shows_its_block(*cropped, target_w, target_h, FitMode::Stretch);
+        check(ok, "stretch, factors " + std::to_string(fx) + " x " + std::to_string(fy) +
+                      ": every target pixel shows its own block");
+    }
+
     // Control: the same check must be able to fail. Thirteen blocks across scaled onto twelve
     // target pixels (a box that is no multiple of the target) drift against the pixels.
     {
-        const Image drifting = block_source(target_w + 1, target_h, 2, 0);
+        const Image drifting = block_source(target_w + 1, target_h, 2, 2, 0);
         check(!every_pixel_shows_its_block(drifting, target_w, target_h, FitMode::Stretch),
               "control: 13 blocks on 12 target pixels do not line up");
     }
