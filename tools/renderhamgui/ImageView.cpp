@@ -306,6 +306,26 @@ wxRect ImageView::ResizeFreeform(Handle handle, const wxRect& start, int dx, int
     return r;
 }
 
+wxRect ImageView::SnapResizedSidesToTarget(Handle handle, const wxRect& start, wxRect r) const {
+    const int tw = crop_integer_target_.GetWidth();
+    const int th = crop_integer_target_.GetHeight();
+    if (tw <= 0 || th <= 0) return r;
+
+    const bool moves_left = handle == Handle::W || handle == Handle::NW || handle == Handle::SW;
+    const bool moves_right = handle == Handle::E || handle == Handle::NE || handle == Handle::SE;
+    const bool moves_top = handle == Handle::N || handle == Handle::NW || handle == Handle::NE;
+    const bool moves_bottom = handle == Handle::S || handle == Handle::SW || handle == Handle::SE;
+    if (moves_left || moves_right) {
+        r.width = aic::snap_to_multiple(r.width, tw);
+        if (moves_left) r.x = start.GetRight() + 1 - r.width;  // the right edge stays
+    }
+    if (moves_top || moves_bottom) {
+        r.height = aic::snap_to_multiple(r.height, th);
+        if (moves_top) r.y = start.GetBottom() + 1 - r.height;  // the bottom edge stays
+    }
+    return r;
+}
+
 wxRect ImageView::ResizeWithLockedRatio(Handle handle, const wxRect& start, wxPoint img_pt) const {
     // Anchor = the corner that stays fixed while the dragged handle
     // moves. For edge handles, the dimension THEY don't directly
@@ -518,6 +538,7 @@ void ImageView::OnMouseMove(wxMouseEvent& event) {
         } else {
             r = ResizeFreeform(dragging_handle_, drag_start_overlay_, dx, dy);
             r = ClampRectToImage(r);
+            r = SnapResizedSidesToTarget(dragging_handle_, drag_start_overlay_, r);
         }
         crop_overlay_ = r;
         Refresh();

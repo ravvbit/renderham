@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: renderHAM 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 17:30+0100\n"
+"POT-Creation-Date: 2026-12-29 19:19+0100\n"
 "PO-Revision-Date: 2026-08-02 06:23+0000\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -334,7 +334,7 @@ msgstr "Laden fehlgeschlagen: %s"
 
 #: MainFrame.cpp:638 MainFrame.cpp:742 MainFrame.cpp:938 MainFrame.cpp:943
 #: MainFrame.cpp:956 MainFrame.cpp:1041 MainFrame.cpp:1352 MainFrame.cpp:1399
-#: ParameterPanel.cpp:921 ParameterPanel.cpp:961
+#: ParameterPanel.cpp:943 ParameterPanel.cpp:983
 msgid "Error"
 msgstr "Fehler"
 
@@ -636,51 +636,56 @@ msgstr "Nur ganzzahlige Skalierung"
 
 #: ParameterPanel.cpp:213
 msgid ""
-"The crop box is always a whole multiple of the target resolution (1x, 2x, "
-"3x ...), so every target pixel stands for the same block of source pixels. "
-"The box then has the ratio of the target resolution, and the unit is pixels."
+"The width of the crop box is always a whole multiple of the target width and "
+"its height a whole multiple of the target height (1x, 2x, 3x ...), so every "
+"target pixel stands for the same block of source pixels. Width and height "
+"are set separately. With \"Lock aspect ratio\" ticked, both use the same "
+"factor, and the box has the ratio of the target resolution. The unit is "
+"pixels."
 msgstr ""
-"Der Zuschnitt ist immer ein ganzzahliges Vielfaches der Zielauflösung (1x, "
-"2x, 3x ...), sodass jedes Zielpixel für denselben Block von Quellpixeln "
-"steht. Der Zuschnitt hat dann das Seitenverhältnis der Zielauflösung, und die "
-"Einheit ist Pixel."
+"Die Breite des Zuschnitts ist immer ein ganzzahliges Vielfaches der "
+"Zielbreite und seine Höhe ein ganzzahliges Vielfaches der Zielhöhe (1x, 2x, "
+"3x ...), sodass jedes Zielpixel für denselben Block von Quellpixeln steht. "
+"Breite und Höhe werden getrennt eingestellt. Mit gesetztem Haken bei "
+"\"Seitenverhaeltnis sperren\" gilt für beide derselbe Faktor, und der "
+"Zuschnitt hat das Seitenverhältnis der Zielauflösung. Die Einheit ist Pixel."
 
-#: ParameterPanel.cpp:240
+#: ParameterPanel.cpp:241
 msgid "Rendering"
 msgstr "Rendering"
 
-#: ParameterPanel.cpp:243
+#: ParameterPanel.cpp:244
 msgid "Enable animation"
 msgstr "Animation aktivieren"
 
-#: ParameterPanel.cpp:244
+#: ParameterPanel.cpp:245
 msgid "Requires \"Enable crop\" above to also be checked"
 msgstr "Erfordert, dass \"Enable crop\" oben ebenfalls aktiviert ist"
 
-#: ParameterPanel.cpp:255
+#: ParameterPanel.cpp:256
 msgid "Add keyframe: capture the current crop as a new keyframe (Ctrl+K)"
 msgstr ""
 "Keyframe hinzufügen: aktuellen Zuschnitt als neues Keyframe übernehmen "
 "(Strg+K)"
 
-#: ParameterPanel.cpp:259
+#: ParameterPanel.cpp:260
 msgid "Remove the selected keyframe"
 msgstr "Das ausgewählte Keyframe entfernen"
 
-#: ParameterPanel.cpp:266
+#: ParameterPanel.cpp:267
 msgid "Frames between keyframes"
 msgstr "Frames zwischen Keyframes"
 
-#: ParameterPanel.cpp:274
+#: ParameterPanel.cpp:275
 msgid "Playback speed"
 msgstr "Wiedergabe-Tempo"
 
-#: ParameterPanel.cpp:277
+#: ParameterPanel.cpp:278
 #, c-format
 msgid "%d fps"
 msgstr "%d fps"
 
-#: ParameterPanel.cpp:280
+#: ParameterPanel.cpp:281
 msgid ""
 "How fast the animation plays: in the preview here, and in an exported Anim-"
 "File (stored as one frame every 60/fps jiffies of 1/60 s). Numbered single "
@@ -692,31 +697,31 @@ msgstr ""
 "1/60 s). Nummerierte Einzelbilder haben kein Tempo. Angeboten werden nur "
 "Geschwindigkeiten, die 60 teilen, weil eine ANIM in 1/60 s zählt."
 
-#: ParameterPanel.cpp:289
+#: ParameterPanel.cpp:290
 msgid "Single images"
 msgstr "Einzelbilder"
 
-#: ParameterPanel.cpp:289
+#: ParameterPanel.cpp:290
 msgid "Anim-File"
 msgstr "Anim-Datei"
 
-#: ParameterPanel.cpp:291
+#: ParameterPanel.cpp:292
 msgid "Export format"
 msgstr "Exportformat"
 
-#: ParameterPanel.cpp:304 ParameterPanel.cpp:1049
+#: ParameterPanel.cpp:305 ParameterPanel.cpp:1072
 msgid "Show HAM preview"
 msgstr "HAM-Vorschau anzeigen"
 
-#: ParameterPanel.cpp:310
+#: ParameterPanel.cpp:311
 msgid "Loop: start again from the beginning when the preview reaches the end"
 msgstr "Wiederholen: am Ende der Vorschau wieder von vorn beginnen"
 
-#: ParameterPanel.cpp:314
+#: ParameterPanel.cpp:315
 msgid "Back and forth: play forwards, then backwards, and so on"
 msgstr "Hin und her: vorwärts abspielen, dann rückwärts, und so weiter"
 
-#: ParameterPanel.cpp:322
+#: ParameterPanel.cpp:323
 msgid ""
 "Auto preview: convert again by itself whenever a setting changes, after a "
 "short pause without further changes (the newest request wins; a conversion "
@@ -727,51 +732,51 @@ msgstr ""
 "Anforderung gewinnt; eine noch laufende Konvertierung wird ersetzt). Nicht "
 "für Animationen verfügbar."
 
-#: ParameterPanel.cpp:351
+#: ParameterPanel.cpp:352
 msgid "Target resolution and mode"
 msgstr "Zielaufloesung und Modus"
 
-#: ParameterPanel.cpp:364
+#: ParameterPanel.cpp:365
 msgid "W:"
 msgstr "B:"
 
-#: ParameterPanel.cpp:366
+#: ParameterPanel.cpp:367
 msgid "H:"
 msgstr "H:"
 
-#: ParameterPanel.cpp:371
+#: ParameterPanel.cpp:372
 msgid "Fit (letterbox)"
 msgstr "Fit (Letterbox)"
 
-#: ParameterPanel.cpp:371
+#: ParameterPanel.cpp:372
 msgid "Fill (crop)"
 msgstr "Fill (Crop)"
 
-#: ParameterPanel.cpp:371
+#: ParameterPanel.cpp:372
 msgid "Stretch"
 msgstr "Stretch"
 
-#: ParameterPanel.cpp:372
+#: ParameterPanel.cpp:373
 msgid "Scaling mode"
 msgstr "Skalierungsmodus"
 
-#: ParameterPanel.cpp:378
+#: ParameterPanel.cpp:379
 msgid "Pixel aspect ratio"
 msgstr "Pixel-Seitenverhaeltnis"
 
-#: ParameterPanel.cpp:397
+#: ParameterPanel.cpp:398
 msgid "HAM conversion settings"
 msgstr "HAM-Konvertierungseinstellungen"
 
-#: ParameterPanel.cpp:406
+#: ParameterPanel.cpp:407
 msgid "Quality profile"
 msgstr "Qualitätsprofil"
 
-#: ParameterPanel.cpp:410
+#: ParameterPanel.cpp:411
 msgid "Custom"
 msgstr "Benutzerdefiniert"
 
-#: ParameterPanel.cpp:412
+#: ParameterPanel.cpp:413
 msgid ""
 "Sets the palette quantizer, the refinement passes and the lookahead below in "
 "one go.\n"
@@ -795,11 +800,11 @@ msgstr ""
 "Benutzerdefiniert. Ausgegraut, solange die Palette gesperrt ist, weil "
 "Quantizer und Durchläufe dann keine Wirkung haben."
 
-#: ParameterPanel.cpp:429
+#: ParameterPanel.cpp:430
 msgid "Dithering"
 msgstr "Dithering"
 
-#: ParameterPanel.cpp:445
+#: ParameterPanel.cpp:446
 msgid ""
 "Dither strength: with the error-diffusion ditherers the share of each "
 "pixel's error that is passed on to its neighbors, with the ordered ones "
@@ -811,29 +816,29 @@ msgstr ""
 "(Bayer, Blue Noise, Schachbrettmuster) die Stärke des Musters. Ohne "
 "Dithering nicht verfügbar."
 
-#: ParameterPanel.cpp:455
+#: ParameterPanel.cpp:456
 msgid "Palette quantizer"
 msgstr "Palette-Quantizer"
 
-#: ParameterPanel.cpp:463
+#: ParameterPanel.cpp:464
 msgid "Color focus"
 msgstr "Farbfokus"
 
-#: ParameterPanel.cpp:481 ParameterPanel.cpp:797 ParameterPanel.cpp:822
-#: ParameterPanel.cpp:1410
+#: ParameterPanel.cpp:482 ParameterPanel.cpp:819 ParameterPanel.cpp:844
+#: ParameterPanel.cpp:1433
 #, c-format
 msgid "Refinement: %d passes"
 msgstr "Verfeinerung: %d Durchläufe"
 
-#: ParameterPanel.cpp:482
+#: ParameterPanel.cpp:483
 msgid "Chroma <-> Luminance: 1.00"
 msgstr "Farbe <-> Helligkeit: 1.00"
 
-#: ParameterPanel.cpp:493
+#: ParameterPanel.cpp:494
 msgid "Allow Modify at line start"
 msgstr "Modify am Zeilenanfang erlauben"
 
-#: ParameterPanel.cpp:495
+#: ParameterPanel.cpp:496
 msgid ""
 "Lets a scanline start with a Modify of the border color (palette color 0), "
 "as the ILBM specification allows. Slightly better quality at the left edge, "
@@ -846,16 +851,16 @@ msgstr ""
 "ilbmtoppm von netpbm), zeigen diese Pixel falsch an. Kein Unterschied, wenn "
 "Farbe 0 schwarz ist."
 
-#: ParameterPanel.cpp:503
+#: ParameterPanel.cpp:504
 msgid "Lookahead: off"
 msgstr "Lookahead: aus"
 
-#: ParameterPanel.cpp:504
+#: ParameterPanel.cpp:505
 #, c-format
 msgid "Lookahead: %d pixels"
 msgstr "Lookahead: %d Pixel"
 
-#: ParameterPanel.cpp:507
+#: ParameterPanel.cpp:508
 msgid ""
 "Looks several pixels ahead when choosing each HAM operation, so that a color "
 "change can start before an edge instead of after it. Less smearing at edges "
@@ -870,151 +875,151 @@ msgstr ""
 "aus, weil jede Vorschau dadurch langsamer wird. Auch Animationen dauern "
 "entsprechend länger."
 
-#: ParameterPanel.cpp:537
+#: ParameterPanel.cpp:538
 msgid "Target color correction"
 msgstr "Ziel-Farbkorrektur"
 
-#: ParameterPanel.cpp:547
+#: ParameterPanel.cpp:548
 msgid "Brightness: 0.00"
 msgstr "Helligkeit: 0.00"
 
-#: ParameterPanel.cpp:548
+#: ParameterPanel.cpp:549
 msgid "Contrast: 1.00"
 msgstr "Kontrast: 1.00"
 
-#: ParameterPanel.cpp:562
+#: ParameterPanel.cpp:563
 msgid ""
 "Reset brightness, contrast, gamma and saturation to their neutral values"
 msgstr ""
 "Helligkeit, Kontrast, Gamma und Sättigung auf ihre neutralen Werte "
 "zurücksetzen"
 
-#: ParameterPanel.cpp:565
+#: ParameterPanel.cpp:566
 msgid "Gamma: 1.00"
 msgstr "Gamma: 1.00"
 
-#: ParameterPanel.cpp:566
+#: ParameterPanel.cpp:567
 msgid "Saturation: 1.00"
 msgstr "Saettigung: 1.00"
 
-#: ParameterPanel.cpp:595
+#: ParameterPanel.cpp:596
 msgid "Palette"
 msgstr "Palette"
 
-#: ParameterPanel.cpp:598
+#: ParameterPanel.cpp:599
 msgid "Load palette..."
 msgstr "Palette laden..."
 
-#: ParameterPanel.cpp:599
+#: ParameterPanel.cpp:600
 msgid "Save palette..."
 msgstr "Palette speichern..."
 
-#: ParameterPanel.cpp:606
+#: ParameterPanel.cpp:607
 msgid "Lock current palette"
 msgstr "Aktuelle Palette sperren"
 
-#: ParameterPanel.cpp:624
+#: ParameterPanel.cpp:625
 #, c-format
 msgid "Color %d"
 msgstr "Farbe %d"
 
-#: ParameterPanel.cpp:631
+#: ParameterPanel.cpp:632
 msgid "Lock color 0 (Amiga background)"
 msgstr "Farbe 0 sperren (Amiga-Hintergrund)"
 
-#: ParameterPanel.cpp:648
+#: ParameterPanel.cpp:649
 msgid "Output"
 msgstr "Ausgabe"
 
-#: ParameterPanel.cpp:650
+#: ParameterPanel.cpp:651
 msgid "ByteRun1 compression"
 msgstr "ByteRun1-Kompression"
 
-#: ParameterPanel.cpp:654
+#: ParameterPanel.cpp:655
 msgid "Automatic"
 msgstr "Automatisch"
 
-#: ParameterPanel.cpp:654
+#: ParameterPanel.cpp:655
 msgid "On"
 msgstr "Ein"
 
-#: ParameterPanel.cpp:654
+#: ParameterPanel.cpp:655
 msgid "Off"
 msgstr "Aus"
 
-#: ParameterPanel.cpp:655
+#: ParameterPanel.cpp:656
 msgid "Interlace flag"
 msgstr "Interlace-Flag"
 
-#: ParameterPanel.cpp:847 ParameterPanel.cpp:1416
+#: ParameterPanel.cpp:869 ParameterPanel.cpp:1439
 #, c-format
 msgid "Chroma <-> Luminance: %s"
 msgstr "Farbe <-> Helligkeit: %s"
 
-#: ParameterPanel.cpp:881 ParameterPanel.cpp:907 ParameterPanel.cpp:1420
+#: ParameterPanel.cpp:903 ParameterPanel.cpp:929 ParameterPanel.cpp:1443
 #, c-format
 msgid "Brightness: %s"
 msgstr "Helligkeit: %s"
 
-#: ParameterPanel.cpp:886 ParameterPanel.cpp:908 ParameterPanel.cpp:1424
+#: ParameterPanel.cpp:908 ParameterPanel.cpp:930 ParameterPanel.cpp:1447
 #, c-format
 msgid "Contrast: %s"
 msgstr "Kontrast: %s"
 
-#: ParameterPanel.cpp:891 ParameterPanel.cpp:909 ParameterPanel.cpp:1428
+#: ParameterPanel.cpp:913 ParameterPanel.cpp:931 ParameterPanel.cpp:1451
 #, c-format
 msgid "Gamma: %s"
 msgstr "Gamma: %s"
 
-#: ParameterPanel.cpp:896 ParameterPanel.cpp:910 ParameterPanel.cpp:1432
+#: ParameterPanel.cpp:918 ParameterPanel.cpp:932 ParameterPanel.cpp:1455
 #, c-format
 msgid "Saturation: %s"
 msgstr "Saettigung: %s"
 
-#: ParameterPanel.cpp:915
+#: ParameterPanel.cpp:937
 msgid "Load Palette"
 msgstr "Palette laden"
 
-#: ParameterPanel.cpp:921
+#: ParameterPanel.cpp:943
 #, c-format
 msgid "Failed to load palette: %s"
 msgstr "Palette konnte nicht geladen werden: %s"
 
-#: ParameterPanel.cpp:935 ParameterPanel.cpp:941
+#: ParameterPanel.cpp:957 ParameterPanel.cpp:963
 msgid "Save Palette As"
 msgstr "Palette speichern unter"
 
-#: ParameterPanel.cpp:941
+#: ParameterPanel.cpp:963
 #, c-format
 msgid "%s already exists. Replace it?"
 msgstr "%s existiert bereits. Ersetzen?"
 
-#: ParameterPanel.cpp:961
+#: ParameterPanel.cpp:983
 #, c-format
 msgid "Failed to save palette: %s"
 msgstr "Palette konnte nicht gespeichert werden: %s"
 
-#: ParameterPanel.cpp:1049
+#: ParameterPanel.cpp:1072
 msgid "Play preview"
 msgstr "Vorschau abspielen"
 
-#: ParameterPanel.cpp:1050
+#: ParameterPanel.cpp:1073
 msgid "Play the animation preview (F5)"
 msgstr "Animationsvorschau abspielen (F5)"
 
-#: ParameterPanel.cpp:1051
+#: ParameterPanel.cpp:1074
 msgid "Convert and show a single-frame preview (F5)"
 msgstr "Konvertieren und Einzelbild-Vorschau anzeigen (F5)"
 
-#: ParameterPanel.cpp:1072
+#: ParameterPanel.cpp:1095
 msgid "Stop preview"
 msgstr "Vorschau stoppen"
 
-#: ParameterPanel.cpp:1073
+#: ParameterPanel.cpp:1096
 msgid "Stop the animation preview (F5)"
 msgstr "Animationsvorschau stoppen (F5)"
 
-#: ParameterPanel.cpp:1083 ParameterPanel.cpp:1123
+#: ParameterPanel.cpp:1106 ParameterPanel.cpp:1146
 #, c-format
 msgid "Keyframe %d"
 msgstr "Keyframe %d"

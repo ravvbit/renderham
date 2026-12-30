@@ -62,12 +62,15 @@ std::optional<CropBox> resolve_crop_box(int src_width, int src_height, const Cro
 std::optional<Image> crop_image(const Image& src, const CropSpec& spec, RGBf fill_color = {},
                                  std::string* error_out = nullptr);
 
-// Integer scaling: a crop box whose size is a whole multiple of the target resolution, i.e.
-// `factor` x target_width by `factor` x target_height. Scaled to the target (Stretch, or
-// Fit/Fill with square pixels), every target pixel stands for one block of factor x factor
-// source pixels and sits at the middle of it, so the sampling grid is the same everywhere in
-// the picture. (The resampling filter still looks beyond the block; this is about where the
-// target pixels land, not about averaging exactly one block.)
+// Integer scaling: a crop box whose width and height are whole multiples of the target
+// resolution's width and height. The sides are chosen separately (snap_to_multiple), or with one
+// common factor (snap_to_integer_scale: `factor` x target_width by `factor` x target_height, the
+// ratio of the target). Scaled to the target with Stretch - or with Fit/Fill and a common factor
+// - every target pixel stands for one block of source pixels and sits at the middle of it, so
+// the sampling grid is the same everywhere in the picture. (The resampling filter still looks
+// beyond the block; this is about where the target pixels land, not about averaging exactly one
+// block.) Fit and Fill scale both sides by the same amount, so with different factors only one
+// side of the box matches the target.
 struct IntegerScaleBox {
     int factor = 1;
     int width = 0, height = 0;
@@ -86,5 +89,12 @@ enum class IntegerScaleDriver {
 // finite number, or a target without area, gives factor 1 (and the target's own size).
 IntegerScaleBox snap_to_integer_scale(double requested_width, double requested_height, int target_width,
                                        int target_height, IntegerScaleDriver driver);
+
+// One side of the box on its own: the nearest whole multiple of `unit` (the target's width or
+// height) for the requested length, halves rounding up, at least 1 x `unit`. Width and height
+// of the crop box are snapped separately this way unless the aspect ratio is locked, so the box
+// can be 200x50 for a target of 100x50. A request that is not a finite number gives `unit`; a
+// `unit` below 1 gives 0.
+int snap_to_multiple(double requested, int unit);
 
 }  // namespace aic

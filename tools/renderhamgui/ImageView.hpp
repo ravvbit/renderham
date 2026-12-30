@@ -86,11 +86,11 @@ public:
         crop_ratio_ = ratio;
     }
 
-    // "Integer scaling only": while the ratio lock above is on and `target` has an area, the
-    // box a resize drag produces is snapped to the nearest whole multiple of `target` (see
-    // aic::snap_to_integer_scale). An empty size switches it off. As with the lock, the
-    // caller mirrors ParameterPanel's state over; the ratio lock should carry the target's
-    // own ratio in that case.
+    // "Integer scaling only": while `target` has an area, the box a resize drag produces is
+    // snapped to the nearest whole multiple of `target`: each side on its own (see
+    // aic::snap_to_multiple), or with one common factor while the ratio lock above is on (see
+    // aic::snap_to_integer_scale; the lock should carry the target's own ratio then). An empty
+    // size switches it off. As with the lock, the caller mirrors ParameterPanel's state over.
     void SetCropIntegerScale(wxSize target) { crop_integer_target_ = target; }
 
     // Anisotropic display-only compression of the vertical axis - 1.0
@@ -153,6 +153,9 @@ private:
     // opposite edge fixed, which is what makes this a resize and not
     // a move) - separated out from OnMouseMove for direct testability.
     wxRect ResizeFreeform(Handle handle, const wxRect& start, int dx, int dy) const;
+    // "Integer scaling only" without the ratio lock: the sides the handle moves are snapped to
+    // a whole multiple of the target's width and height, the opposite edges stay where they are.
+    wxRect SnapResizedSidesToTarget(Handle handle, const wxRect& start, wxRect r) const;
 
     wxImage image_;
     wxBitmap scaled_bitmap_;
