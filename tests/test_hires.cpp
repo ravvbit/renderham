@@ -937,6 +937,50 @@ void test_optimizer() {
         check(c.after < c.before, "with an importance map it works too");
     }
 
+    // free lines of 3 bitplanes: they show the colours their line above ended with, register 0 included, whatever the
+    // optimiser does to the colours of the line above (the end value of register 0 is 0, not "the last empty slot")
+    {
+        HiresFrame f = sprite_frame(16, false);  // 2 bands, free lines 7 and 15
+        Image target(640, 16);
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 640; ++x)
+                target.at(x, y) = RGBf{static_cast<float>((x * 7 + y * 13) % 64) / 63.f, static_cast<float>((x * 3 + y * 5) % 50) / 49.f, static_cast<float>((x + y * 11) % 40) / 39.f};
+        for (int y = 0; y < 16; ++y) {
+            HiresLine& l = f.lines[static_cast<size_t>(y)];
+            l.mode = HiresLineMode::Planes3;
+            l.slot_offset = y % 2 == 0 ? 2 : 18;
+            for (int r = 1; r < 8; ++r) l.colors[static_cast<size_t>(r)] = AmigaColor{static_cast<uint8_t>(r * 2), static_cast<uint8_t>(15 - r * 2), static_cast<uint8_t>(r)};
+            const bool source = y == 6 || y == 14;
+            if (source) {  // register 3 is reloaded in slot 5; its pixels use the new value (id 12) from there on
+                l.reload[5] = 3;
+                l.colors[12] = AmigaColor{9, 9, 1};
+            }
+            const bool free_line = y == 7 || y == 15;
+            if (free_line) l.colors = f.lines[static_cast<size_t>(y - 1)].colors;
+            if (free_line) {
+                const auto end = planes3_end_colors(f.lines[static_cast<size_t>(y - 1)]);
+                for (int r = 0; r < 8; ++r) l.colors[static_cast<size_t>(r)] = end[static_cast<size_t>(r)];
+                for (int b = 8; b < 28; ++b) l.colors[static_cast<size_t>(b)] = AmigaColor{};
+            }
+            for (int x = 0; x < 640; ++x) {
+                int v = (x / 8 + y) % 8;
+                if (!free_line && v == 3) v = 4;  // the non-free lines never use register 3 (it is reloaded in some)
+                f.pixels[static_cast<size_t>(y) * 640 + x] = static_cast<uint8_t>(v);
+            }
+        }
+        const std::string before = first_problem(f);
+        check(hires_frame_problems(f).empty(), "the frame with 3-bitplane free lines is valid to begin with" + before);
+        std::vector<OKLab> targets(static_cast<size_t>(640) * 16);
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 640; ++x) targets[static_cast<size_t>(y) * 640 + x] = srgb_to_oklab(target.at(x, y));
+        HiresOptimizerOptions oo;
+        optimize_hires(f, targets, std::vector<float>(targets.size(), 1.f), oo);
+        check(hires_frame_problems(f).empty(), "the optimiser leaves the free lines of 3 bitplanes as the hardware has them" + first_problem(f));
+        check(f.lines[7].colors[0] == f.background && f.lines[15].colors[0] == f.background, "register 0 of a free line is still the background colour");
+        check(f.lines[7].colors[3] == f.lines[6].colors[12] && f.lines[15].colors[3] == f.lines[14].colors[12],
+              "a register that the line above reloaded shows the reloaded colour in the free line, also after it was refined");
+    }
+
     // colours of a line change only when allowed
     {
         const HiresFrame plain = encode_optimized(banded, 0, false, false, false, false);

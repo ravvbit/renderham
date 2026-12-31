@@ -27,6 +27,7 @@ constexpr float kEps = 1e-7f;  // a step must lower J by more than this
 
 // The value (index into HiresLine::colors) that register r of a 3-bitplane line holds at its end.
 int end_value(const HiresLine& line, int r) {
+    if (r == 0) return 0;  // register 0 is never reloaded (reload[b] == 0 means "this slot does nothing")
     for (int b = kPlanes3MaxSlot; b >= 1; --b)
         if (line.reload[static_cast<size_t>(b)] == r) return kPlanes3Registers - 1 + b;
     return r;
