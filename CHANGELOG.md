@@ -24,6 +24,11 @@ All notable changes to this project are documented here. The format follows
   interlaced; it goes beyond the 7 changes per line that the PCHG specification advises, and the tool says
   so. `--strict-pchg` keeps to the specification instead: at most 7 palette changes per line and, interlaced,
   one palette for each pair of lines. See `docs/hires-multicolor.md`.
+- **EXPERIMENTAL**: an optimiser for both HiRes modes (direct binary search over the pixels, the line palettes and
+  the sprite colours, on the error after a small Gaussian blur): `--optimize <n>` (sweeps, default 4, 0 = off) and
+  `--blur <sigma>` (default 0.5) in the command line tool, `hires_optimize_passes` and `hires_blur_sigma` in
+  `ConversionOptions`, `optimize_hires()` in the library. On the two test pictures SSIM rises from 0.84 to 0.93 and
+  from 0.74 to 0.88. With `--strict-pchg` the palettes are left alone, so the PCHG limits still hold.
 - **GUI**: **Integer scaling only** in the *Crop* box. The width of the crop box is then always a whole
   multiple of the target width and its height a whole multiple of the target height (for 100×50: widths 100,
   200, 300 … and heights 50, 100, 150 …), so every target pixel stands for the same block of source pixels.

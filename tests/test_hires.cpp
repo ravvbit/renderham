@@ -18,6 +18,9 @@
 //  * sprites (level 3): the band layout (8 raster lines, 16 image lines interlaced, the last raster line
 //    free), hires_frame_problems() knows every rule, the encoder's frames pass it, sprite pixels are
 //    low-resolution pairs inside the windows, and a picture with many colours per line gets better;
+//  * the optimiser: it lowers its objective, leaves the structure of the frame (modes, reloads, windows) as it
+//    is, and the frame stays valid; palettes stay as they were when they must (strict PCHG, no colour
+//    refinement); deterministic; cancelling works;
 //  * Dynamic HiRes is saved as an IFF ILBM with a PCHG chunk, and a parser written here from the
 //    specification (not from the writer) reads back exactly the picture that was encoded, with
 //    and without ByteRun1 and with and without interlace;
@@ -864,6 +867,150 @@ void test_sprite_encoder() {
     check(pipeline.preview_source(cells, o).hires_stats.sprite_pixels == 0, "Dynamic HiRes does not use them");
 }
 
+HiresFrame encode_optimized(const Image& img, int passes, bool planes3, bool sprites, bool lace = false, bool common = true,
+                            float sigma = 0.5f, float detail = 2.0f) {
+    auto diffuser = Registry<IErrorDiffuser>::instance().create("floyd-steinberg");
+    HiresEncoderOptions o;
+    o.common_background = common;
+    o.allow_planes3 = planes3;
+    o.allow_sprites = sprites;
+    o.lace = lace;
+    o.optimize_passes = passes;
+    o.optimize_sigma = sigma;
+    o.optimize_detail = detail;
+    return HiresEncoder(*diffuser, o).encode(img);
+}
+
+bool same_structure(const HiresFrame& a, const HiresFrame& b) {
+    if (a.lines.size() != b.lines.size() || a.sprite_band_lines != b.sprite_band_lines || a.sprite_bands.size() != b.sprite_bands.size()) return false;
+    for (size_t y = 0; y < a.lines.size(); ++y)
+        if (a.lines[y].mode != b.lines[y].mode || a.lines[y].slot_offset != b.lines[y].slot_offset || a.lines[y].reload != b.lines[y].reload) return false;
+    for (size_t k = 0; k < a.sprite_bands.size(); ++k)
+        if (a.sprite_bands[k].x != b.sprite_bands[k].x) return false;
+    return true;
+}
+
+void test_optimizer() {
+    std::printf("optimiser\n");
+    const Image cells = cells_picture(640, 64);
+    const Image banded = banded_picture(640, 64);
+
+    // the objective goes down, the frame stays valid, and its structure is the encoder's
+    for (int variant = 0; variant < 4; ++variant) {
+        const bool planes3 = variant != 0, sprites = variant >= 2, lace = variant == 3;
+        const Image& img = variant == 1 ? banded : cells;
+        const std::string what = std::string(variant == 0 ? "Dynamic HiRes" : variant == 1 ? "multicolor" : variant == 2 ? "multicolor with sprites" : "interlaced multicolor with sprites");
+        const HiresFrame plain = encode_optimized(img, 0, planes3, sprites, lace, planes3);
+        const HiresFrame opt = encode_optimized(img, 4, planes3, sprites, lace, planes3);
+        check(hires_frame_problems(opt).empty(), what + ": the optimised frame is one the hardware could show" + first_problem(opt));
+        check(same_structure(plain, opt), what + ": modes, reloads and sprite windows are as the encoder made them");
+        check(mean_error(img, opt) < mean_error(img, plain), what + ": closer to the original (" + std::to_string(mean_error(img, opt)) + " against " + std::to_string(mean_error(img, plain)) + ")");
+        bool background_ok = true;
+        for (const HiresLine& l : opt.lines) background_ok &= !planes3 || l.colors[0] == opt.background;
+        check(background_ok, what + ": register 0 is still the background colour");
+    }
+
+    // the numbers: J falls, also with the blur of a CRT
+    {
+        HiresFrame f = encode_optimized(banded, 0, true, false);
+        std::vector<OKLab> targets(static_cast<size_t>(640) * 64);
+        for (int y = 0; y < 64; ++y)
+            for (int x = 0; x < 640; ++x) targets[static_cast<size_t>(y) * 640 + x] = srgb_to_oklab(banded.at(x, y));
+        const std::vector<float> importance(targets.size(), 1.0f);
+        HiresOptimizerOptions oo;
+        oo.sigma_x = oo.sigma_y = 1.0f;
+        oo.detail = 0.1f;
+        const HiresOptimizerResult r = optimize_hires(f, targets, importance, oo);
+        check(r.after < r.before * 0.8, "J falls by a good margin (" + std::to_string(r.before) + " -> " + std::to_string(r.after) + ")");
+        check(hires_frame_problems(f).empty(), "and the frame is still valid");
+        HiresFrame g = encode_optimized(banded, 0, true, false);
+        oo.passes = 0;
+        const HiresOptimizerResult z = optimize_hires(g, targets, importance, oo);
+        check(z.after == z.before && g.pixels == encode_optimized(banded, 0, true, false).pixels, "no rounds: nothing changes");
+        // importance 0 everywhere but a corner: the rest is left alone enough that the corner is served better
+        HiresFrame h = encode_optimized(banded, 0, true, false);
+        std::vector<float> corner(targets.size(), 0.f);
+        for (int y = 0; y < 8; ++y)
+            for (int x = 0; x < 64; ++x) corner[static_cast<size_t>(y) * 640 + x] = 1.f;
+        oo.passes = 4;
+        const HiresOptimizerResult c = optimize_hires(h, targets, corner, oo);
+        check(c.after < c.before, "with an importance map it works too");
+    }
+
+    // colours of a line change only when allowed
+    {
+        const HiresFrame plain = encode_optimized(banded, 0, false, false, false, false);
+        HiresFrame g = plain;
+        std::vector<OKLab> targets(static_cast<size_t>(640) * 64);
+        for (int y = 0; y < 64; ++y)
+            for (int x = 0; x < 640; ++x) targets[static_cast<size_t>(y) * 640 + x] = srgb_to_oklab(banded.at(x, y));
+        HiresOptimizerOptions oo;
+        oo.refine_colors = false;
+        optimize_hires(g, targets, std::vector<float>(targets.size(), 1.f), oo);
+        bool same = true;
+        for (size_t y = 0; y < g.lines.size(); ++y) same &= g.lines[y].colors == plain.lines[y].colors;
+        check(same && g.pixels != plain.pixels, "refine_colors = false: the palettes stay, the pixels change");
+        HiresFrame h = plain;
+        oo.refine_colors = true;
+        optimize_hires(h, targets, std::vector<float>(targets.size(), 1.f), oo);
+        bool changed = false;
+        for (size_t y = 0; y < h.lines.size(); ++y) changed |= h.lines[y].colors != plain.lines[y].colors;
+        check(changed, "refine_colors = true: palettes change");
+    }
+
+    // strict PCHG: the palettes must not move, so the 7-changes rule holds after the optimiser too
+    {
+        auto strict = [&](int passes) {
+            auto diffuser = Registry<IErrorDiffuser>::instance().create("floyd-steinberg");
+            HiresEncoderOptions o;
+            o.common_background = false;
+            o.max_changes_per_line = 7;
+            o.line_group = 1;
+            o.optimize_passes = passes;
+            return HiresEncoder(*diffuser, o).encode(banded);
+        };
+        const HiresFrame a = strict(0), b = strict(4);
+        bool same = true;
+        for (size_t y = 0; y < a.lines.size(); ++y) same &= a.lines[y].colors == b.lines[y].colors;
+        check(same && mean_error(banded, b) < mean_error(banded, a), "strict PCHG: the palettes are untouched and the picture still gets better");
+    }
+
+    check(encode_optimized(cells, 3, true, true).pixels == encode_optimized(cells, 3, true, true).pixels &&
+              encode_optimized(cells, 3, true, true).sprite_pixels == encode_optimized(cells, 3, true, true).sprite_pixels,
+          "deterministic");
+
+    // cancel while it optimises
+    {
+        auto diffuser = Registry<IErrorDiffuser>::instance().create("floyd-steinberg");
+        HiresEncoderOptions o;
+        o.optimize_passes = 4;
+        o.progress = [](float t) { return t < 0.8f; };
+        bool cancelled = false;
+        try { HiresEncoder(*diffuser, o).encode(banded); } catch (const OperationCancelled&) { cancelled = true; }
+        check(cancelled, "cancelling during the optimiser stops the encoder");
+    }
+
+    // pipeline: on by default, off with 0
+    {
+        ConversionPipeline pipeline;
+        ConversionOptions o;
+        o.display_mode = DisplayMode::HiresMulticolor;
+        o.target_width = 640;
+        o.target_height = 64;
+        o.fit_mode = FitMode::Stretch;
+        const PreviewResult on = pipeline.preview_source(cells, o);
+        o.hires_optimize_passes = 0;
+        const PreviewResult off = pipeline.preview_source(cells, o);
+        check(on.success && off.success && on.mean_oklab_error < off.mean_oklab_error && hires_frame_problems(on.hires_frame).empty(),
+              "the pipeline optimises by default, and --optimize 0 turns it off");
+        ConversionOptions bad = o;
+        bad.hires_optimize_passes = -1;
+        bad.hires_blur_sigma = -1.f;
+        PreviewResult br = pipeline.preview_source(cells, bad);
+        check(br.success, "nonsense values of the optimiser options do not break it");
+    }
+}
+
 void test_flat_and_cancel() {
     std::printf("flat picture, ditherers, cancel\n");
     const RGBf c{0.8f, 0.3f, 0.5f};
@@ -1018,6 +1165,12 @@ void test_cli() {
     auto img = Image::load(preview);
     check(img && img->width() == 640 && img->height() == 64, "the preview is 640x64");
 
+    rc = run("--mode hires-multicolor -i \"" + in + "\" --preview \"" + preview + "\" --height 64 --fit stretch --optimize 0 --no-sprites", &out);
+    check(rc == 0 && out.find("sprite pixels: 0") != std::string::npos, "--optimize 0 and --no-sprites are accepted");
+    rc = run("--mode hires-multicolor -i \"" + in + "\" --preview \"" + preview + "\" --height 64 --fit stretch --optimize 2 --blur 1.0", &out);
+    check(rc == 0 && out.find("colors per line") != std::string::npos, "--optimize 2 --blur 1.0 are accepted");
+    rc = run("--mode hires-multicolor -i \"" + in + "\" --preview \"" + preview + "\" --blur 9", &out);
+    check(rc == 1, "--blur 9 is refused");
     rc = run("--mode hires-multicolor -i \"" + in + "\"", &out);
     check(rc == 1 && out.find("--preview") != std::string::npos, "without --preview it refuses");
     {
@@ -1065,6 +1218,7 @@ int main() {
     test_planes3_encoder();
     test_sprite_validator();
     test_sprite_encoder();
+    test_optimizer();
     test_flat_and_cancel();
     test_pipeline();
     test_cli();

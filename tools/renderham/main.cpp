@@ -155,6 +155,11 @@ void print_usage(const char* prog) {
         "                            PCHG file format allows: at most 7 palette changes per line,\n"
         "                            and in an interlaced picture one palette for each pair of\n"
         "                            lines (changes on even lines only). Costs some quality\n"
+        "      --optimize <n>        Both hires modes: n rounds of an optimiser that improves the\n"
+        "                            whole picture after the encoder (default 4, 0 = off)\n"
+        "      --blur <sigma>        The blur the optimiser works for, in pixels (default 0.5):\n"
+        "                            small = sharp, little dither noise (flat panel), 1.0 and\n"
+        "                            more = more dithering (CRT)\n"
         "      --no-sprites          With --mode hires-multicolor: leave the four sprites per band\n"
         "                            out (to see what they add)\n"
         "      --preview <path.png>  Also write a decoded PNG preview\n"
@@ -381,6 +386,10 @@ int main(int argc, char** argv) {
             opts.strict_pchg = true;
         } else if (a == "--no-sprites") {
             opts.hires_sprites = false;
+        } else if (a == "--optimize" && need_arg(i, argc, a.c_str())) {
+            opts.hires_optimize_passes = parse_int("--optimize", argv[++i], 0, 100);
+        } else if (a == "--blur" && need_arg(i, argc, a.c_str())) {
+            opts.hires_blur_sigma = parse_float("--blur", argv[++i], 0.0f, 5.0f);
         } else if (a == "--mode" && need_arg(i, argc, a.c_str())) {
             std::string m = argv[++i];
             if (m == "ham6") opts.display_mode = aic::DisplayMode::Ham6;

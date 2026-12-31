@@ -13,6 +13,7 @@ add_library(renderhamlib STATIC
     src/ham_maps.cpp
     src/hires_frame.cpp
     src/hires_encoder.cpp
+    src/hires_optimizer.cpp
     src/quality_metrics.cpp
     src/quality_profile.cpp
     src/iff_common.cpp

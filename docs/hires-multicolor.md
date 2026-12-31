@@ -49,7 +49,8 @@ own quality figures; smaller error is better, larger SSIM is better):
 The 3-bitplane lines help, but not as much as in Amiga_OCS_tests, whose own converter reaches a blurred error
 of 0.0052 on bergsee and 0.0061 on coupe (SSIM 0.896 and 0.757) when measured the same way. The
 reference optimises the pixels, the line palettes, the reloads and the sprites together; this encoder chooses
-them one after the other, line by line. A joint search is the next step.
+them one after the other, line by line. The optimiser (step 4, below) closes most of that gap for the pixels
+and the palettes.
 
 The sprites (step 3) help on bergsee and are about even on coupe: the mean error falls on both (by 3.5 % and
 2 %), SSIM rises on bergsee (+0.007) and is unchanged on coupe, the blurred error is a little lower on bergsee and a
@@ -67,7 +68,7 @@ A band's free line costs quality too (see below). One run per picture and settin
 | `--strict-pchg`: palettes within PCHG's limits (at most 7 changes per line; interlaced: one palette per pair of lines) | done |
 | Encoder level 2: 3-bitplane lines with reloads every 32 pixels, the better mode per line | done, see below |
 | Encoder level 3: sprites, `--no-sprites` to leave them out | done, see below |
-| A better optimiser (Amiga_OCS_tests uses a joint search over pixels, line palettes and sprites) | open |
+| A better optimiser: direct binary search on the blurred error over pixels, line palettes and sprite colours (`--optimize`, `--blur`) | done, see below. Modes, reloads and sprite windows are still chosen before it runs |
 | Preview in the GUI | open |
 
 ## Level 2: reloading in the middle of a line
@@ -145,6 +146,76 @@ coupe it costs about as much as the sprites bring. (2) The horizontal offset bet
 (HSTART = x / 2 + 0x80 in the reference, with its display window) is unverified here and belongs to the player. (3) The copper budget of the
 other lines, as above.
 
+## Step 4: the optimiser
+
+After the encoder has chosen the structure of the picture (which lines have 3 bitplanes, where the reloads are,
+where the sprite windows lie), `optimize_hires()` improves what is *in* that structure. It is a direct binary
+search, the same idea as Amiga_OCS_tests uses: it changes one pixel at a time (or a pair, inside a sprite window)
+and keeps the change if the objective falls. The objective is
+
+    J = sum |G * e|^2  +  detail * sum |e|^2
+
+where `e` is the difference between what the hardware would show and the original, per pixel, in OKLab
+(lightness plus the square root of chroma, weighted by the importance map), `G` is a Gaussian, and `*` is a
+convolution. The first term is the error after a little blur, as a CRT or the eye would add it; the second term
+keeps single pixels from drifting away from the original. J is not recomputed for each trial: the convolution
+`G * G * e` is kept and updated only in the neighbourhood of a changed pixel, so a trial costs a few dozen
+multiplications.
+
+Candidates for a pixel are what the hardware can show there: in a 4-bitplane line the 16 registers, in a
+3-bitplane line the values the 8 registers hold at that slot (without the register reloaded at its first pixel),
+in a sprite window the 15 sprite colours for both pixels of a pair, or any two playfield values (transparent).
+Between the sweeps over the pixels the colours are refined: for each register of each line, and for each sprite
+colour, all 4096 colours are tried with their exact change of J. A register that a free line borrows from the
+line above changes with it. The structure never changes, so the frame stays one that `hires_frame_problems()`
+accepts, and a picture that was encoded within PCHG's limits stays within them: with `--strict-pchg` the
+palettes are not refined, only the pixels are moved. Everything is deterministic (fixed seeds).
+
+| option | default | |
+|---|---|---|
+| `--optimize <n>` | 4 | number of sweeps, 0 to 100; 0 turns the optimiser off. Two are nearly as good as eight |
+| `--blur <sigma>` | 0.5 | width of the Gaussian in pixels (0 to 5); vertically half of it without interlace. Larger values dither more and look smoother on a CRT, but the picture gets grainier and loses structure on an LCD |
+
+Measured the same way as above (640x480, Floyd-Steinberg, default settings):
+
+| picture | mode | | mean error | blurred error | SSIM |
+|---|---|---|---|---|---|
+| bergsee | dynamic-hires | before | 0.0307 | 0.00806 | 0.841 |
+| | | optimised | 0.0229 | 0.00755 | 0.927 |
+| bergsee | hires-multicolor, no sprites | before | 0.0299 | 0.00698 | 0.845 |
+| | | optimised | 0.0227 | 0.00696 | 0.928 |
+| bergsee | hires-multicolor | before | 0.0288 | 0.00693 | 0.852 |
+| | | optimised | 0.0221 | 0.00665 | 0.930 |
+| coupe | dynamic-hires | before | 0.0278 | 0.00799 | 0.740 |
+| | | optimised | 0.0213 | 0.00892 | 0.877 |
+| coupe | hires-multicolor, no sprites | before | 0.0268 | 0.00760 | 0.739 |
+| | | optimised | 0.0206 | 0.00819 | 0.882 |
+| coupe | hires-multicolor | before | 0.0262 | 0.00778 | 0.739 |
+| | | optimised | 0.0202 | 0.00809 | 0.886 |
+
+What to take from it:
+
+* The optimiser is worth much more than the tricks. The error falls by about a quarter, and SSIM rises from
+  0.84 to 0.93 on bergsee and from 0.74 to 0.88 on coupe.
+* **After optimising, the gain of the 3-bitplane lines and the sprites is small**: +0.002 (bergsee) and +0.006
+  (coupe) SSIM for the 3-bitplane lines, +0.002 and +0.003 for the sprites. A search over the pixels of a 16-colour line already
+  finds most of what more colours would bring. Whether the tricks pay in the reference's setting is not shown by
+  this table: the reference has a copper budget that this encoder does not model, and the reference's figures
+  (blurred error 0.0052 and 0.0061) are not directly comparable either.
+* The blurred error (the quantity that the optimiser lowers most directly) can rise on coupe while the mean error
+  and SSIM improve. With a larger `--blur` (1.0, `--optimize 4` and a detail weight of 0.1, set in the library) the
+  blurred error falls to 0.002, but SSIM drops to 0.79 (bergsee) and 0.65 (coupe): the picture is then dithered
+  for the blur and looks grainy without it. The defaults were chosen by looking at zoomed crops and at SSIM.
+* Time: about 3 to 5 s for 640x480 with 3-bitplane lines and sprites (2.5 s before), about 1 s for Dynamic HiRes.
+* Free (not `--strict-pchg`) Dynamic HiRes pictures **change their palette more often after optimising**: on
+  bergsee from 1251 to 3217 changes on the whole picture, and from at most 8 to at most 12 on one line (coupe: 912
+  to 2161, at most 8 to 13), because the refined colours of neighbouring lines are no longer equal. The
+  tool warns about the PCHG advice of 7 as before. If the picture is meant for a viewer that ignores more than 7 changes,
+  use `--strict-pchg` (bergsee SSIM 0.925, coupe 0.883, at most 7 changes) or `--optimize 0`.
+
+**Not done:** the structure is not part of the search (a line does not change between 3 and 4 bitplanes, a reload
+slot does not move, a sprite window does not slide); that would be the joint search of the reference.
+
 ## What it does not do (decided)
 
 * **No player and no disk image.** The mode needs its own display program; that is out of scope here.
@@ -214,6 +285,8 @@ renderHAM --mode dynamic-hires -i photo.jpg --fit fill -o picture.iff
 renderHAM --mode dynamic-hires --strict-pchg -i photo.jpg --fit fill -o picture.iff
 renderHAM --mode hires-multicolor -i photo.jpg --fit fill --preview preview.png
 renderHAM --mode hires-multicolor --no-sprites -i photo.jpg --fit fill --preview preview.png
+renderHAM --mode hires-multicolor --optimize 0 -i photo.jpg --fit fill --preview preview.png
+renderHAM --mode hires-multicolor --optimize 8 --blur 0.7 -i photo.jpg --fit fill --preview preview.png
 ```
 
 For `hires-multicolor` the output line also tells how many lines were drawn with 3 bitplanes and how many pixels show a sprite.

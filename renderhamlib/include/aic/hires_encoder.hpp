@@ -21,6 +21,7 @@
 
 #include "aic/dither.hpp"
 #include "aic/hires_frame.hpp"
+#include "aic/hires_optimizer.hpp"
 #include "aic/image.hpp"
 #include "aic/importance.hpp"
 
@@ -48,6 +49,16 @@ struct HiresEncoderOptions {
     // (before dithering). Above 1 on purpose: the playfield's palettes then no longer have to serve those
     // pixels, and on the two test pictures 1.5 to 2 gave the best figures (0.8 and 10 were worse).
     float sprite_margin = 1.5f;
+    // After the encoder: rounds of the optimiser (hires_optimizer.hpp), 0 = none. Pixels are always
+    // refined; the colours of the lines only if the palettes are free (not with max_changes_per_line or
+    // line_group above 1).
+    int optimize_passes = 0;
+    // The blur the optimiser works for (horizontal sigma in pixels) and the weight of the plain per-pixel error
+    // next to the blurred one. On the two test pictures a small blur with a large detail weight gave
+    // the best figures and the cleanest pictures; a larger sigma (1.0 and up) dithers more, which suits a CRT
+    // (and, with detail 0.1, makes the "blurred error" very small but the picture grainy).
+    float optimize_sigma = 0.5f;
+    float optimize_detail = 2.0f;
     // A 3-bitplane line is used if its error is below this fraction of the 16-colour line's
     // (the reference project uses 0.9 to save copper time; here 1.0 gave the better pictures).
     float planes3_margin = 1.0f;

@@ -55,6 +55,12 @@ struct ConversionOptions {
     // 8 lines, 16 interlaced). Off only to compare.
     bool hires_sprites = true;
 
+    // Both hires modes: rounds of the optimiser (hires_optimizer.hpp) that improve the frame as a whole
+    // after the encoder; 0 = none. hires_blur_sigma is the blur it works for, in pixels: small for a flat
+    // panel (sharp, little dither noise), larger (1.0 and up) for a CRT (more dithering).
+    int hires_optimize_passes = 4;
+    float hires_blur_sigma = 0.5f;
+
     // Applied first, before any scaling, if set.
     std::optional<CropSpec> crop;
 

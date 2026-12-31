@@ -733,10 +733,29 @@ HiresFrame HiresEncoder::encode(const Image& image) const {
         return frame;
     };
 
-    if (!sprites) return run_pass(nullptr, 0.f, 1.f);
-    const HiresFrame without = run_pass(nullptr, 0.f, 0.45f);
-    const HiresFrame plan = plan_sprites(without, labs, importance, options_, pw);
-    return run_pass(&plan, 0.5f, 1.f);
+    const bool optimize = options_.optimize_passes > 0;
+    const float encode_end = optimize ? 0.6f : 1.f;
+    HiresFrame result;
+    if (!sprites) {
+        result = run_pass(nullptr, 0.f, encode_end);
+    } else {
+        const HiresFrame without = run_pass(nullptr, 0.f, encode_end * 0.45f);
+        const HiresFrame plan = plan_sprites(without, labs, importance, options_, pw);
+        result = run_pass(&plan, encode_end * 0.5f, encode_end);
+    }
+    if (optimize) {
+        HiresOptimizerOptions oo;
+        oo.passes = options_.optimize_passes;
+        oo.sigma_x = options_.optimize_sigma;
+        // Without interlace a pixel is twice as tall as it is wide.
+        oo.sigma_y = options_.lace ? options_.optimize_sigma : options_.optimize_sigma * 0.5f;
+        oo.detail = options_.optimize_detail;
+        oo.refine_colors = !limited && group == 1;
+        oo.weights = pw;
+        if (options_.progress) oo.progress = [&](float t) { return options_.progress(encode_end + (1.f - encode_end) * t); };
+        optimize_hires(result, labs, importance, oo);
+    }
+    return result;
 }
 
 }  // namespace aic
