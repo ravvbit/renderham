@@ -28,7 +28,7 @@ a boot disk; it is only verified in emulators so far, and not on an OCS Amiga wi
 
 | `--mode` | What it is |
 |---|---|
-| `dynamic-hires` | Trick 1 only: 640 wide, 16 colours of its own in every line, all 16 free. Known mode, and the baseline for the other one. |
+| `dynamic-hires` | Trick 1 only: 640 wide, 16 colours of its own in every line, all 16 free. Known mode, and the baseline for the other one. Can be saved (IFF ILBM with a PCHG chunk, see below). |
 | `hires-multicolor` | Trick 1 with register 0 common to all lines, to be extended with tricks 2 and 3. For now it is the same as Dynamic HiRes, a little more restricted. |
 
 Both use the same data (`HiresFrame`) and the same encoder (`HiresEncoderOptions::common_background`
@@ -48,7 +48,9 @@ own quality figures; smaller error is better, larger SSIM is better):
 |---|---|
 | `HiresFrame` (colour table per line, pixel indices), `decode_hires`, `hires_stats` | done |
 | Encoder level 1: 16 colours per line from the pixels around it, dithered with the existing ditherers | done |
-| `--mode dynamic-hires` and `--mode hires-multicolor` in the command line tool, `DisplayMode::DynamicHires` and `HiresMulticolor` in the library | done (preview only) |
+| `--mode dynamic-hires` and `--mode hires-multicolor` in the command line tool, `DisplayMode::DynamicHires` and `HiresMulticolor` in the library | done |
+| Save Dynamic HiRes as IFF ILBM + PCHG (`write_hires_pchg_ilbm`, `-o`) | done |
+| Palettes that respect PCHG's limits (at most 7 changes per line; in an interlaced picture, changes on even lines only) | open, see below |
 | Encoder level 2: 3-bitplane lines with reloads every 32 pixels, the better mode per line | open |
 | Encoder level 3: sprites | open |
 | A better optimiser (Amiga_OCS_tests uses a joint search over pixels, line palettes and sprites) | open |
@@ -58,15 +60,47 @@ own quality figures; smaller error is better, larger SSIM is better):
 
 * **No player and no disk image.** The mode needs its own display program; that is out of scope here.
 * **No animation.**
-* **No file format yet.** `convert()` says so. For hires multicolor, a picture is not an IFF ILBM:
-  reloads in the middle of a line and sprites cannot be stored there. Dynamic HiRes does have
-  existing formats (a colour table per line in an IFF ILBM: the CTBL chunk of DigiView, and the
-  PCHG chunk); their specifications have not been read yet, so nothing is written for them.
+* **No file format for hires multicolor yet.** `convert()` says so: reloads in the middle of a
+  line and sprites cannot be stored in an IFF ILBM. (Dynamic HiRes can, see the next section.)
+
+## Saving Dynamic HiRes: IFF ILBM with PCHG
+
+`renderHAM --mode dynamic-hires -i photo.jpg -o picture.iff` writes a normal HiRes ILBM (4 bitplanes,
+CAMG HIRES, plus LACE from 400 lines on, or with `--lace`) with a **PCHG** chunk, the line by line palette
+changes of Sebastiano Vigna's specification (`PCHG.guide`, with `pchglib`). What is written:
+
+* CMAP is the palette of line 0, PCHG the changes from line 1 onwards (`StartLine` 1), as the
+  specification asks.
+* Uncompressed, 12-bit form (`PCHG_COMP_NONE`, `PCHGF_12BIT`, `SmallLineChanges`: registers 0..15
+  in `ChangeCount16`, `ChangeCount32` is 0). Only the registers that differ from the line above are
+  listed, which is far fewer than 16 per line, because the encoder moves the colours slowly from line to
+  line. The header counts (`ChangedLines`, `MinReg`, `MaxReg`, `MaxChanges`, `TotalChanges`) are filled in.
+* If no line changes its palette, there is no PCHG chunk and the file is a plain ILBM.
+
+The values of the flags are from `pchglib`'s header as other readers define them (`0x01` 12-bit,
+`0x02` 32-bit, `0x04` alpha; compression 0 none, 1 Huffman); the guide itself only names them. The test
+reads the file back with a separate parser written from the guide and checks every pixel.
+
+**Outside of what PCHG allows**, two things, and the command line tool says so each time:
+
+1. The specification says a writer should never save more than **7 changes per line**, because a
+   Copper list built through the system (`MrgCop()`) cannot do more. A Dynamic HiRes picture needs more
+   (on the test pictures up to 9 or 12). The Copper itself can do 16 writes in the time between two
+   lines if a program drives it directly, as Amiga_OCS_tests does, so this is a limit of the system
+   interface, not of the chips. Most PCHG viewers will not show such a picture correctly.
+2. In an **interlaced** picture the specification only allows changes on even lines. Here every line
+   keeps its own palette, so there are changes on odd lines too. A display program that sets up one Copper
+   list per field can show the picture as encoded; one that follows the specification cannot.
+
+Possible next step: an encoder mode that stays inside the limits (at most 7 changes per line; in an
+interlaced picture one palette for each pair of lines) for viewers that follow the specification, at the
+cost of quality.
 
 ## Trying it
 
 ```
 renderHAM --mode dynamic-hires -i photo.jpg --fit fill --preview preview.png
+renderHAM --mode dynamic-hires -i photo.jpg --fit fill -o picture.iff
 renderHAM --mode hires-multicolor -i photo.jpg --fit fill --preview preview.png
 ```
 

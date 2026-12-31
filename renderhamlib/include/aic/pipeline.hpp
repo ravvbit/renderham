@@ -17,6 +17,7 @@
 #include "aic/ham6_encoder.hpp"
 #include "aic/hires_frame.hpp"
 #include "aic/limits.hpp"
+#include "aic/ilbm_writer.hpp"
 #include "aic/quality_metrics.hpp"
 #include "aic/transform.hpp"
 #include "aic/resize.hpp"
@@ -26,13 +27,14 @@ namespace aic {
 // What the picture is converted into.
 enum class DisplayMode {
     Ham6,             // the HAM6 picture, as an IFF ILBM file
-    // EXPERIMENTAL, both of these: the result is a HiresFrame and a preview; there is no file
-    // format for them yet, so convert() cannot save them. They need a width of 640.
+    // EXPERIMENTAL, both of these: the result is a HiresFrame and a preview. They need a width of 640.
     //
-    // Dynamic HiRes: 640 pixels wide, a palette of 16 colours of its own in every line.
+    // Dynamic HiRes: 640 pixels wide, a palette of 16 colours of its own in every line. convert()
+    // saves it as an IFF ILBM with a PCHG chunk (write_hires_pchg_ilbm).
     DynamicHires,
     // More than 16 colours per line in HiRes without HAM (see hires_frame.hpp). Not finished: for
-    // now it is Dynamic HiRes with register 0 the same in every line.
+    // now it is Dynamic HiRes with register 0 the same in every line. There is no file format for
+    // it yet, so convert() cannot save it.
     HiresMulticolor,
 };
 
@@ -205,6 +207,8 @@ struct ConversionResult {
     QualityMetrics metrics;         // valid only if options.quality_metrics
     bool lace = false;              // the actual LACE decision that was written (auto or override)
     Palette palette;                // the palette this conversion actually used (quantized or locked)
+    PchgInfo pchg;                  // DisplayMode::DynamicHires only: what the PCHG chunk holds
+    HiresStats hires_stats;         // the hires modes: colour counts
 };
 
 // Checks the options against aic::limits (sizes, ranges, NaN). Returns an

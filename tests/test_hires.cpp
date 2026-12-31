@@ -12,13 +12,22 @@
 //  * a picture that needs more than 16 colours in total is shown with more than 16 in the picture,
 //    which is the point of the mode (per line palettes);
 //  * Dynamic HiRes (register 0 free) is no worse than the multicolor encoder on the same picture;
-//  * the pipeline and the command line accept the modes with a width of 640 only, and cannot save them yet.
+//  * Dynamic HiRes is saved as an IFF ILBM with a PCHG chunk, and a parser written here from the
+//    specification (not from the writer) reads back exactly the picture that was encoded, with
+//    and without ByteRun1 and with and without interlace;
+//  * the pipeline and the command line accept the modes with a width of 640 only, and hires
+//    multicolor cannot be saved yet.
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "aic/aic.hpp"
 
@@ -182,6 +191,230 @@ void test_dynamic_hires() {
     check(mean_error(flat, encode(flat, "floyd-steinberg", nullptr, false)) < 0.03, "a flat picture is reproduced closely");
 }
 
+// ---- A reader for what write_hires_pchg_ilbm() produces, written from the PCHG specification
+// (PCHG.guide) and the IFF ILBM format, so that it does not share the writer's mistakes.
+
+uint32_t be32(const std::vector<uint8_t>& b, size_t o) {
+    return static_cast<uint32_t>(b[o]) << 24 | static_cast<uint32_t>(b[o + 1]) << 16 | static_cast<uint32_t>(b[o + 2]) << 8 | b[o + 3];
+}
+uint16_t be16(const std::vector<uint8_t>& b, size_t o) { return static_cast<uint16_t>(b[o] << 8 | b[o + 1]); }
+
+struct ParsedIlbm {
+    bool ok = false;
+    std::string why;
+    int width = 0, height = 0, planes = 0, compression = -1;
+    uint32_t camg = 0;
+    std::vector<std::array<uint8_t, 3>> cmap;  // 8-bit values as stored
+    bool has_pchg = false;
+    std::vector<uint8_t> pchg, body;
+    std::vector<std::vector<AmigaColor>> palettes;  // per line, after applying CMAP and PCHG
+    std::vector<uint8_t> indices;                   // per pixel
+    // header fields of PCHG as stored
+    int p_compression = -1, p_flags = -1, p_start = 0, p_lines = 0, p_changed = 0, p_min = 0, p_max = 0, p_maxchg = 0;
+    uint32_t p_total = 0;
+    int parsed_changed = 0, parsed_max = 0, parsed_total = 0;
+};
+
+ParsedIlbm parse_ilbm(const std::string& path) {
+    ParsedIlbm r;
+    std::ifstream in(path, std::ios::binary);
+    std::vector<uint8_t> f((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (f.size() < 12 || std::string(f.begin(), f.begin() + 4) != "FORM" || std::string(f.begin() + 8, f.begin() + 12) != "ILBM") {
+        r.why = "not a FORM ILBM";
+        return r;
+    }
+    if (be32(f, 4) + 8 != f.size()) { r.why = "FORM size does not match the file size"; return r; }
+    size_t pos = 12;
+    while (pos + 8 <= f.size()) {
+        const std::string id(f.begin() + static_cast<long>(pos), f.begin() + static_cast<long>(pos) + 4);
+        const size_t size = be32(f, pos + 4);
+        const size_t data = pos + 8;
+        if (data + size > f.size()) { r.why = "chunk " + id + " runs over the end"; return r; }
+        std::vector<uint8_t> d(f.begin() + static_cast<long>(data), f.begin() + static_cast<long>(data + size));
+        if (id == "BMHD") {
+            r.width = be16(d, 0); r.height = be16(d, 2); r.planes = d[8]; r.compression = d[10];
+        } else if (id == "CMAP") {
+            for (size_t i = 0; i + 2 < d.size(); i += 3) r.cmap.push_back({d[i], d[i + 1], d[i + 2]});
+        } else if (id == "CAMG") {
+            r.camg = be32(d, 0);
+        } else if (id == "PCHG") {
+            r.has_pchg = true;
+            r.pchg = d;
+        } else if (id == "BODY") {
+            r.body = d;
+        }
+        pos = data + size + (size & 1);
+    }
+    if (r.width < 1 || r.height < 1 || r.planes != 4 || r.cmap.size() != 16 || r.body.empty()) { r.why = "headers incomplete"; return r; }
+
+    // BODY -> planar bytes
+    const int row_bytes = ((r.width + 15) / 16) * 2;
+    const size_t want = static_cast<size_t>(row_bytes) * r.planes * r.height;
+    std::vector<uint8_t> planar;
+    if (r.compression == 0) {
+        planar = r.body;
+    } else if (r.compression == 1) {
+        size_t i = 0;
+        while (i < r.body.size() && planar.size() < want) {
+            const int n = static_cast<int8_t>(r.body[i++]);
+            if (n >= 0) {
+                for (int k = 0; k <= n && i < r.body.size(); ++k) planar.push_back(r.body[i++]);
+            } else if (n != -128) {
+                if (i >= r.body.size()) break;
+                planar.insert(planar.end(), static_cast<size_t>(1 - n), r.body[i++]);
+            }
+        }
+    } else {
+        r.why = "unknown compression";
+        return r;
+    }
+    if (planar.size() != want) { r.why = "BODY has " + std::to_string(planar.size()) + " bytes, wanted " + std::to_string(want); return r; }
+    r.indices.assign(static_cast<size_t>(r.width) * r.height, 0);
+    for (int y = 0; y < r.height; ++y)
+        for (int p = 0; p < r.planes; ++p) {
+            const size_t row = (static_cast<size_t>(y) * r.planes + p) * row_bytes;
+            for (int x = 0; x < r.width; ++x)
+                if (planar[row + x / 8] & (0x80 >> (x % 8))) r.indices[static_cast<size_t>(y) * r.width + x] |= static_cast<uint8_t>(1 << p);
+        }
+
+    // palettes: CMAP is line 0, then the PCHG changes
+    std::vector<AmigaColor> current(16);
+    for (size_t i = 0; i < 16; ++i)
+        current[i] = AmigaColor{static_cast<uint8_t>(r.cmap[i][0] >> 4), static_cast<uint8_t>(r.cmap[i][1] >> 4), static_cast<uint8_t>(r.cmap[i][2] >> 4)};
+    std::vector<std::vector<std::pair<int, uint16_t>>> changes(static_cast<size_t>(r.height));
+    if (r.has_pchg) {
+        const auto& c = r.pchg;
+        if (c.size() < 20) { r.why = "PCHG too short"; return r; }
+        r.p_compression = be16(c, 0); r.p_flags = be16(c, 2);
+        r.p_start = static_cast<int16_t>(be16(c, 4)); r.p_lines = be16(c, 6); r.p_changed = be16(c, 8);
+        r.p_min = be16(c, 10); r.p_max = be16(c, 12); r.p_maxchg = be16(c, 14); r.p_total = be32(c, 16);
+        if (r.p_compression != 0 || r.p_flags != 1) { r.why = "unexpected PCHG compression or flags"; return r; }
+        const size_t mask_longs = static_cast<size_t>((r.p_lines + 31) / 32);
+        size_t o = 20 + mask_longs * 4;
+        if (o > c.size()) { r.why = "PCHG mask runs over the end"; return r; }
+        int set_bits = 0;
+        for (int i = 0; i < r.p_lines; ++i) {
+            if (!(be32(c, 20 + static_cast<size_t>(i / 32) * 4) & (0x80000000u >> (i % 32)))) continue;
+            ++set_bits;
+            if (o + 2 > c.size()) { r.why = "PCHG line data runs over the end"; return r; }
+            const int n16 = c[o], n32 = c[o + 1];
+            o += 2;
+            const int line = r.p_start + i;
+            if (line < 0 || line >= r.height) { r.why = "PCHG names a line outside the picture"; return r; }
+            for (int k = 0; k < n16 + n32; ++k) {
+                if (o + 2 > c.size()) { r.why = "PCHG change runs over the end"; return r; }
+                const uint16_t w = be16(c, o);
+                o += 2;
+                const int reg = (w >> 12) + (k >= n16 ? 16 : 0);
+                changes[static_cast<size_t>(line)].push_back({reg, static_cast<uint16_t>(w & 0x0fff)});
+            }
+            r.parsed_max = std::max(r.parsed_max, n16 + n32);
+            r.parsed_total += n16 + n32;
+        }
+        r.parsed_changed = set_bits;
+        if (o != c.size()) { r.why = "PCHG has bytes left over"; return r; }
+    }
+    for (int y = 0; y < r.height; ++y) {
+        for (const auto& ch : changes[static_cast<size_t>(y)]) {
+            if (ch.first >= 16) { r.why = "a change names register 16 or above"; return r; }
+            current[static_cast<size_t>(ch.first)] = AmigaColor{static_cast<uint8_t>(ch.second >> 8 & 15),
+                                                                static_cast<uint8_t>(ch.second >> 4 & 15),
+                                                                static_cast<uint8_t>(ch.second & 15)};
+        }
+        r.palettes.push_back(current);
+    }
+    r.ok = true;
+    return r;
+}
+
+// Does the parsed file show exactly the colours of the frame, pixel by pixel?
+bool same_picture(const ParsedIlbm& p, const HiresFrame& f) {
+    if (!p.ok || p.width != f.width || p.height != f.height) return false;
+    for (int y = 0; y < f.height; ++y)
+        for (int x = 0; x < f.width; ++x) {
+            const size_t i = static_cast<size_t>(y) * f.width + x;
+            const AmigaColor& a = p.palettes[static_cast<size_t>(y)][p.indices[i]];
+            const AmigaColor& b = f.lines[static_cast<size_t>(y)].colors[f.pixels[i]];
+            if (!(a == b)) return false;
+        }
+    return true;
+}
+
+void test_pchg_file() {
+    std::printf("PCHG file\n");
+    const std::string dir = RENDERHAM_TMPDIR;
+    const Image img = banded_picture(640, 96);
+    const HiresFrame f = encode(img, "floyd-steinberg", nullptr, /*common_background=*/false);
+
+    for (const bool compress : {true, false}) {
+        const std::string path = dir + (compress ? "/pchg_rle.iff" : "/pchg_raw.iff");
+        IlbmWriteOptions o;
+        o.compress = compress;
+        std::string err;
+        PchgInfo info;
+        check(write_hires_pchg_ilbm(f, path, o, &err, &info), std::string("writes the file (") + (compress ? "ByteRun1" : "uncompressed") + ") " + err);
+        const ParsedIlbm p = parse_ilbm(path);
+        check(p.ok, "the file parses: " + p.why);
+        check(p.width == 640 && p.height == 96 && p.planes == 4, "BMHD: 640x96, 4 bitplanes");
+        check((p.camg & 0x8000u) != 0 && (p.camg & 0x4u) == 0, "CAMG: HIRES, not LACE");
+        check(p.has_pchg, "there is a PCHG chunk");
+        check(same_picture(p, f), "CMAP + PCHG + BODY give exactly the encoded picture");
+        check(p.p_start == 1 && p.p_lines == 95, "StartLine 1, LineCount 95 (CMAP holds line 0)");
+        check(p.p_changed == p.parsed_changed && p.p_changed == info.changed_lines, "ChangedLines is the number of set mask bits");
+        check(p.p_maxchg == p.parsed_max && p.p_maxchg == info.max_changes, "MaxChanges is right (" + std::to_string(p.p_maxchg) + ")");
+        check(static_cast<int>(p.p_total) == p.parsed_total && p.parsed_total == info.total_changes, "TotalChanges is right (" + std::to_string(p.parsed_total) + ")");
+        check(info.odd_laced_line_changes == 0, "no odd-line changes are counted without interlace");
+        check(p.p_min >= 0 && p.p_max <= 15 && p.p_min <= p.p_max, "MinReg and MaxReg are in range");
+    }
+
+    // changes are only the registers that differ: far fewer than 16 per line, and none where a
+    // line repeats the one above
+    {
+        PchgInfo info;
+        std::string err;
+        IlbmWriteOptions o;
+        write_hires_pchg_ilbm(f, dir + "/pchg_info.iff", o, &err, &info);
+        check(info.total_changes < 16 * 95, "only the changed registers are stored (" + std::to_string(info.total_changes) + " of " + std::to_string(16 * 95) + ")");
+    }
+
+    // interlaced: every line keeps its own palette, so there are changes on odd lines too
+    {
+        const std::string path = dir + "/pchg_lace.iff";
+        IlbmWriteOptions o;
+        o.lace = true;
+        PchgInfo info;
+        std::string err;
+        check(write_hires_pchg_ilbm(f, path, o, &err, &info), "an interlaced picture is written too " + err);
+        const ParsedIlbm p = parse_ilbm(path);
+        check(p.ok && (p.camg & 0x8000u) != 0 && (p.camg & 0x4u) != 0, "CAMG: HIRES and LACE");
+        check(same_picture(p, f), "every line keeps its own palette in the interlaced file");
+        check(info.odd_laced_line_changes > 0, "the changes on odd lines are counted (" + std::to_string(info.odd_laced_line_changes) + ")");
+    }
+
+    // a picture whose lines all share one palette needs no PCHG chunk at all
+    {
+        const RGBf c{0.2f, 0.6f, 0.4f};
+        HiresFrame flat = encode(flat_picture(640, 16, c), "floyd-steinberg", nullptr, false);
+        for (auto& line : flat.lines) line = flat.lines[0];  // identical palettes
+        const std::string path = dir + "/pchg_flat.iff";
+        PchgInfo info;
+        std::string err;
+        check(write_hires_pchg_ilbm(flat, path, {}, &err, &info), "a frame without palette changes is written " + err);
+        const ParsedIlbm p = parse_ilbm(path);
+        check(p.ok && !p.has_pchg && !info.chunk_written && same_picture(p, flat), "no PCHG chunk, and the picture is still right");
+    }
+
+    // refusals leave no file
+    {
+        const std::string path = dir + "/pchg_bad.iff";
+        std::filesystem::remove(path);
+        HiresFrame bad = f;
+        bad.lines[3].mode = HiresLineMode::Planes3;
+        std::string err;
+        check(!write_hires_pchg_ilbm(bad, path, {}, &err) && !err.empty() && !std::filesystem::exists(path), "a 3-bitplane line is refused, no file");
+    }
+}
+
 void test_flat_and_cancel() {
     std::printf("flat picture, ditherers, cancel\n");
     const RGBf c{0.8f, 0.3f, 0.5f};
@@ -256,11 +489,31 @@ void test_pipeline() {
     ConversionResult cr = pipeline.convert(src_png, out_iff, o);
     check(!cr.success && cr.error_message.find("cannot be saved") != std::string::npos, "convert() says it cannot save yet");
     check(!std::filesystem::exists(out_iff), "and writes no file");
+
+    // Dynamic HiRes can be saved: IFF ILBM with PCHG, and the file shows what the preview shows.
     ConversionOptions dyn_save = o;
     dyn_save.display_mode = DisplayMode::DynamicHires;
     ConversionResult dr = pipeline.convert(src_png, out_iff, dyn_save);
-    check(!dr.success && dr.error_message.find("cannot be saved") != std::string::npos && !std::filesystem::exists(out_iff),
-          "convert() refuses Dynamic HiRes too");
+    check(dr.success && std::filesystem::exists(out_iff), "convert() saves Dynamic HiRes (" + dr.error_message + ")");
+    check(dr.pchg.chunk_written && dr.pchg.total_changes > 0 && dr.hires_stats.max_colors_per_line <= 16,
+          "ConversionResult carries the PCHG figures and the colour counts");
+    PreviewResult dprev = pipeline.preview(src_png, dyn_save);  // from the same PNG, not the float picture
+    const ParsedIlbm dp = parse_ilbm(out_iff);
+    check(dprev.success && dp.ok && same_picture(dp, dprev.hires_frame), "the saved file is exactly the previewed frame");
+
+    // interlace: forced here (64 lines would be auto-off); the file says LACE and keeps every palette
+    ConversionOptions dyn_lace = dyn_save;
+    dyn_lace.lace = true;
+    const std::string lace_iff = std::string(RENDERHAM_TMPDIR) + "/hires_lace.iff";
+    ConversionResult lr = pipeline.convert(src_png, lace_iff, dyn_lace);
+    const ParsedIlbm lp = parse_ilbm(lace_iff);
+    check(lr.success && lr.lace && lp.ok && (lp.camg & 0x4u) != 0 && lr.pchg.odd_laced_line_changes > 0,
+          "an interlaced Dynamic HiRes picture is saved with LACE and odd-line changes counted");
+    check(same_picture(lp, pipeline.preview(src_png, dyn_lace).hires_frame), "and shows the previewed frame");
+
+    // an unwritable path fails cleanly
+    ConversionResult br = pipeline.convert(src_png, std::string(RENDERHAM_TMPDIR) + "/no-such-dir/x.iff", dyn_save);
+    check(!br.success && br.error_message.find("failed to write") != std::string::npos, "an unwritable path is reported");
 }
 
 int run(const std::string& args, std::string* output) {
@@ -311,9 +564,13 @@ void test_cli() {
     check(rc == 0 && out.find("(dynamic-hires,") != std::string::npos && std::filesystem::exists(preview),
           "--mode dynamic-hires with --preview works");
     rc = run("--mode dynamic-hires -i \"" + in + "\"", &out);
-    check(rc == 1 && out.find("--preview") != std::string::npos, "dynamic-hires without --preview refuses");
-    rc = run("--mode dynamic-hires -i \"" + in + "\" -o \"" + std::string(RENDERHAM_TMPDIR) + "/x.iff\" --preview \"" + preview + "\"", &out);
-    check(rc == 1 && out.find("cannot save") != std::string::npos, "dynamic-hires with --output refuses");
+    check(rc == 1 && out.find("--output or --preview") != std::string::npos, "dynamic-hires without --output and --preview refuses");
+    const std::string cli_iff = std::string(RENDERHAM_TMPDIR) + "/cli_dynamic.iff";
+    std::filesystem::remove(cli_iff);
+    rc = run("--mode dynamic-hires -i \"" + in + "\" -o \"" + cli_iff + "\" --height 64 --fit stretch", &out);
+    check(rc == 0 && out.find("PCHG:") != std::string::npos && std::filesystem::exists(cli_iff), "dynamic-hires with --output saves an IFF and reports the PCHG figures");
+    const ParsedIlbm cp = parse_ilbm(cli_iff);
+    check(cp.ok && cp.has_pchg && cp.width == 640 && cp.height == 64, "the CLI file parses: 640x64 with PCHG");
 }
 
 }  // namespace
@@ -322,6 +579,7 @@ int main() {
     test_decode_and_stats();
     test_encoder_invariants();
     test_dynamic_hires();
+    test_pchg_file();
     test_flat_and_cancel();
     test_pipeline();
     test_cli();

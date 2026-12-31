@@ -144,12 +144,13 @@ void print_usage(const char* prog) {
         "      --no-lace             Force the CAMG LACE bit off\n"
         "                            (default: auto - on when --height >= 400)\n"
         "      --mode <name>         ham6 (the default) | dynamic-hires (EXPERIMENTAL: 640 pixels\n"
-        "                            wide, 16 colors of its own in every line) | hires-multicolor\n"
-        "                            (EXPERIMENTAL: more than 16 colors per line in HiRes without\n"
-        "                            HAM; not finished). The two hires modes are preview only, so\n"
-        "                            --preview is required and -o is not used; width 640,\n"
-        "                            defaults 640x480; most options of the HAM6 encoder, such\n"
-        "                            as the quantizer, have no effect there\n"
+        "                            wide, 16 colors of its own in every line; saved as an IFF\n"
+        "                            ILBM with a PCHG chunk, see docs/hires-multicolor.md) |\n"
+        "                            hires-multicolor (EXPERIMENTAL: more than 16 colors per line\n"
+        "                            in HiRes without HAM; not finished, preview only). Both hires\n"
+        "                            modes: width 640, defaults 640x480; most options of the HAM6\n"
+        "                            encoder, such as the quantizer, have no effect there. Without\n"
+        "                            -o, --preview is required\n"
         "      --preview <path.png>  Also write a decoded PNG preview\n"
         "      --ham-map <path.png>  Also write a map of the HAM operation used per pixel\n"
         "                            (black = Select, red/green/blue = Modify R/G/B)\n"
@@ -395,14 +396,16 @@ int main(int argc, char** argv) {
     }
 
     if (aic::is_hires_mode(opts.display_mode)) {
-        // Experimental, preview only: there is no file format for these modes yet.
-        const char* mode_name = opts.display_mode == aic::DisplayMode::DynamicHires ? "dynamic-hires" : "hires-multicolor";
-        if (input_path.empty() || opts.preview_png_path.empty()) {
-            std::cerr << "error: --mode " << mode_name << " needs --input and --preview (it cannot save a file yet)\n";
+        // Experimental. Dynamic HiRes can be saved (IFF ILBM with PCHG); hires multicolor is preview only.
+        const bool dynamic = opts.display_mode == aic::DisplayMode::DynamicHires;
+        const char* mode_name = dynamic ? "dynamic-hires" : "hires-multicolor";
+        if (input_path.empty() || (output_path.empty() && opts.preview_png_path.empty())) {
+            std::cerr << "error: --mode " << mode_name << " needs --input and "
+                      << (dynamic ? "--output or --preview" : "--preview (it cannot save a file yet)") << "\n";
             return 1;
         }
-        if (!output_path.empty()) {
-            std::cerr << "error: --mode " << mode_name << " cannot save a file yet, use --preview instead of --output\n";
+        if (!dynamic && !output_path.empty()) {
+            std::cerr << "error: --mode hires-multicolor cannot save a file yet, use --preview instead of --output\n";
             return 1;
         }
         if (!width_given) opts.target_width = aic::limits::kHiresWidth;
@@ -412,18 +415,49 @@ int main(int argc, char** argv) {
         if (flip_v) t = t.then(aic::ImageTransform::flip_vertical());
         opts.source_transform = t.then(aic::ImageTransform::rotate_cw(rotate_quarter_turns));
         aic::ConversionPipeline hires_pipeline;
-        aic::PreviewResult pv = hires_pipeline.preview(input_path, opts);
-        if (!pv.success) {
-            std::cerr << "conversion failed: " << pv.error_message << "\n";
-            return 1;
+        aic::HiresStats stats;
+        aic::QualityMetrics metrics;
+        double mean_error = 0.0;
+        aic::PchgInfo pchg;
+        if (!output_path.empty()) {
+            aic::ConversionResult cr = hires_pipeline.convert(input_path, output_path, opts);
+            if (!cr.success) {
+                std::cerr << "conversion failed: " << cr.error_message << "\n";
+                return 1;
+            }
+            stats = cr.hires_stats;
+            metrics = cr.metrics;
+            mean_error = cr.mean_oklab_error;
+            pchg = cr.pchg;
+        } else {
+            aic::PreviewResult pv = hires_pipeline.preview(input_path, opts);
+            if (!pv.success) {
+                std::cerr << "conversion failed: " << pv.error_message << "\n";
+                return 1;
+            }
+            stats = pv.hires_stats;
+            metrics = pv.metrics;
+            mean_error = pv.mean_oklab_error;
         }
-        std::cout << "wrote " << opts.preview_png_path << " (" << mode_name << ", EXPERIMENTAL, " << opts.target_width << "x"
-                  << opts.target_height << ", dither=" << opts.ditherer_name
-                  << ", colors per line: max " << pv.hires_stats.max_colors_per_line << ", mean "
-                  << pv.hires_stats.mean_colors_per_line << ", in the picture: " << pv.hires_stats.colors_in_picture
-                  << ", mean OKLab error=" << pv.mean_oklab_error;
-        if (pv.metrics.valid) std::cout << ", blurred error=" << pv.metrics.blurred_error << ", SSIM=" << pv.metrics.ssim;
+        std::cout << "wrote " << (output_path.empty() ? opts.preview_png_path : output_path) << " (" << mode_name
+                  << ", EXPERIMENTAL, " << opts.target_width << "x" << opts.target_height
+                  << ", dither=" << opts.ditherer_name << ", colors per line: max " << stats.max_colors_per_line
+                  << ", mean " << stats.mean_colors_per_line << ", in the picture: " << stats.colors_in_picture
+                  << ", mean OKLab error=" << mean_error;
+        if (metrics.valid) std::cout << ", blurred error=" << metrics.blurred_error << ", SSIM=" << metrics.ssim;
         std::cout << ")\n";
+        if (!output_path.empty()) {
+            std::cout << "PCHG: " << pchg.total_changes << " palette changes on " << pchg.changed_lines
+                      << " lines, at most " << pchg.max_changes << " on one line\n";
+            if (pchg.max_changes > aic::kPchgPolicyMaxChanges)
+                std::cerr << "warning: up to " << pchg.max_changes << " palette changes per line; the PCHG specification "
+                          << "advises at most " << aic::kPchgPolicyMaxChanges << " and says most viewers cannot show more. "
+                          << "A program that sets the colors itself (not through the system Copper lists) is needed.\n";
+            if (pchg.odd_laced_line_changes > 0)
+                std::cerr << "warning: the picture is interlaced and changes its palette on " << pchg.odd_laced_line_changes
+                          << " odd lines; PCHG only allows changes on even lines there. A program needs one Copper list "
+                          << "per field to show it as it is meant.\n";
+        }
         return 0;
     }
 

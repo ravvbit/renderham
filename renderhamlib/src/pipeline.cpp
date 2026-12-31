@@ -254,9 +254,25 @@ ConversionResult ConversionPipeline::convert(const std::string& input_path, cons
         result.error_message = pv.error_message;
         return result;
     }
-    if (is_hires_mode(options.display_mode)) {
-        // There is no file format for these modes yet; what they can do is the preview (preview_png_path).
-        result.error_message = "the hires modes cannot be saved yet, only previewed";
+    if (options.display_mode == DisplayMode::HiresMulticolor) {
+        // There is no file format for this mode yet; what it can do is the preview (preview_png_path).
+        result.error_message = "hires multicolor cannot be saved yet, only previewed";
+        return result;
+    }
+    if (options.display_mode == DisplayMode::DynamicHires) {
+        IlbmWriteOptions hires_write_opts;
+        hires_write_opts.compress = options.compress;
+        hires_write_opts.lace = pv.lace;
+        std::string hires_err;
+        if (!write_hires_pchg_ilbm(pv.hires_frame, output_path, hires_write_opts, &hires_err, &result.pchg)) {
+            result.error_message = "failed to write '" + output_path + "': " + hires_err;
+            return result;
+        }
+        result.success = true;
+        result.mean_oklab_error = pv.mean_oklab_error;
+        result.metrics = pv.metrics;
+        result.lace = pv.lace;
+        result.hires_stats = pv.hires_stats;
         return result;
     }
 

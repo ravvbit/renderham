@@ -35,6 +35,14 @@ under the MIT License, `Copyright (c) 2026 natas`.
 No source code of that project is included so far; the encoder here is written anew. Where code is
 ported later, the file will say so and keep that copyright line.
 
+### PCHG chunk (Dynamic HiRes file output)
+
+`write_hires_pchg_ilbm()` (`aic/ilbm_writer.hpp`) writes the PCHG chunk (line by line palette
+changes in an IFF ILBM) as described in Sebastiano Vigna's specification, `PCHG.guide`, distributed
+with `pchglib`. Only the file format is implemented, from that description; no code from `pchglib`
+or from any other PCHG reader or writer is included. The numeric values of the flags are as other
+readers define them (checked in the KDE `kimageformats` header, which was only read, not copied).
+
 ## Used but not included
 
 ### wxWidgets (GUI only)
