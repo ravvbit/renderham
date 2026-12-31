@@ -29,6 +29,11 @@ All notable changes to this project are documented here. The format follows
   `--blur <sigma>` (default 0.5) in the command line tool, `hires_optimize_passes` and `hires_blur_sigma` in
   `ConversionOptions`, `optimize_hires()` in the library. On the two test pictures SSIM rises from 0.84 to 0.93 and
   from 0.74 to 0.88. With `--strict-pchg` the palettes are left alone, so the PCHG limits still hold.
+- **EXPERIMENTAL**: `write_hires_ilbm()` and `read_hires_ilbm()` in the library store a hires multicolor (or Dynamic
+  HiRes) picture, with its reloads in the middle of a line and its sprites, as an IFF ILBM with extension chunks
+  (`HMCH`, `HMLN`, `HMSB`, `HMSP`): the bitplanes hold the register each pixel uses, so a viewer that does not know the
+  chunks shows the picture with the colours each line starts with. The reader refuses anything the hardware could
+  not show. Not used by the command line tool yet. See `docs/hires-multicolor-format.md`.
 - **GUI**: **Integer scaling only** in the *Crop* box. The width of the crop box is then always a whole
   multiple of the target width and its height a whole multiple of the target height (for 100×50: widths 100,
   200, 300 … and heights 50, 100, 150 …), so every target pixel stands for the same block of source pixels.

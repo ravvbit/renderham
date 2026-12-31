@@ -9,6 +9,7 @@
 
 #include "file_path.hpp"
 #include "iff_common.hpp"
+#include "pchg_chunk.hpp"
 
 namespace aic {
 namespace {
@@ -99,16 +100,18 @@ namespace {
 constexpr int kHiresPlanes = 4;
 constexpr uint16_t kPchgFlag12Bit = 0x0001;  // PCHGF_12BIT (SmallLineChanges); PCHG_COMP_NONE is 0
 
+}  // namespace
+
+namespace iff {
+
 uint16_t amiga_word(const AmigaColor& c) {
     return static_cast<uint16_t>((c.r4 & 15) << 8 | (c.g4 & 15) << 4 | (c.b4 & 15));
 }
 
-// The PCHG chunk of `frame`: changes from line 1 onwards, as the specification says for a picture
-// whose CMAP holds the palette of line 0. Returns an empty vector if no line changes its palette.
-std::vector<uint8_t> build_pchg(const HiresFrame& frame, bool lace, PchgInfo* info) {
-    using namespace iff;
+// The changes from line 1 onwards, as the specification says for a picture whose CMAP holds the palette of line 0.
+std::vector<uint8_t> build_pchg_chunk(const std::vector<Palette16>& palettes, bool lace, PchgInfo* info) {
     const int first_line = 1;
-    const int line_count = frame.height - first_line;
+    const int line_count = static_cast<int>(palettes.size()) - first_line;
     std::vector<uint8_t> none;
     if (line_count < 1) return none;
 
@@ -117,12 +120,12 @@ std::vector<uint8_t> build_pchg(const HiresFrame& frame, bool lace, PchgInfo* in
     std::vector<uint8_t> line_data;
     int changed = 0, max_changes = 0, total = 0, min_reg = 15, max_reg = 0, odd_laced = 0;
     for (int i = 0; i < line_count; ++i) {
-        const HiresLine& prev = frame.lines[static_cast<size_t>(first_line + i - 1)];
-        const HiresLine& cur = frame.lines[static_cast<size_t>(first_line + i)];
+        const Palette16& prev = palettes[static_cast<size_t>(first_line + i - 1)];
+        const Palette16& cur = palettes[static_cast<size_t>(first_line + i)];
         std::vector<uint16_t> words;
         for (int r = 0; r < 16; ++r) {
-            if (cur.colors[static_cast<size_t>(r)] == prev.colors[static_cast<size_t>(r)]) continue;
-            words.push_back(static_cast<uint16_t>(r << 12 | amiga_word(cur.colors[static_cast<size_t>(r)])));
+            if (cur[static_cast<size_t>(r)] == prev[static_cast<size_t>(r)]) continue;
+            words.push_back(static_cast<uint16_t>(r << 12 | amiga_word(cur[static_cast<size_t>(r)])));
             min_reg = std::min(min_reg, r);
             max_reg = std::max(max_reg, r);
         }
@@ -160,7 +163,7 @@ std::vector<uint8_t> build_pchg(const HiresFrame& frame, bool lace, PchgInfo* in
     return chunk;
 }
 
-}  // namespace
+}  // namespace iff
 
 bool write_hires_pchg_ilbm(const HiresFrame& frame, const std::string& path, const IlbmWriteOptions& opts,
                            std::string* error_out, PchgInfo* info_out) {
@@ -217,7 +220,10 @@ bool write_hires_pchg_ilbm(const HiresFrame& frame, const std::string& path, con
     put_u32(camg, camg_value);
 
     PchgInfo info;
-    const std::vector<uint8_t> pchg = build_pchg(frame, opts.lace, &info);
+    std::vector<iff::Palette16> palettes(frame.lines.size());
+    for (size_t y = 0; y < frame.lines.size(); ++y)
+        for (size_t r = 0; r < 16; ++r) palettes[y][r] = frame.lines[y].colors[r];
+    const std::vector<uint8_t> pchg = iff::build_pchg_chunk(palettes, opts.lace, &info);
     if (info_out) *info_out = info;
 
     std::vector<uint8_t> planar = chunky_to_planar(frame.pixels, frame.width, frame.height, kHiresPlanes);

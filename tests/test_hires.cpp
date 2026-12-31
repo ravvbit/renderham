@@ -33,6 +33,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <cstring>
 #include <iterator>
 #include <set>
 #include <string>
@@ -890,6 +892,44 @@ bool same_structure(const HiresFrame& a, const HiresFrame& b) {
     return true;
 }
 
+// 16 lines of 3 bitplanes with two sprite bands, so lines 7 and 15 are free lines of 3 bitplanes (they show the end colours of
+// lines 6 and 14, where register 3 is reloaded in slot 5). No sprite pixels.
+HiresFrame planes3_free_frame() {
+    HiresFrame f = sprite_frame(16, false);
+    for (int y = 0; y < 16; ++y) {
+        HiresLine& l = f.lines[static_cast<size_t>(y)];
+        l.mode = HiresLineMode::Planes3;
+        l.slot_offset = y % 2 == 0 ? 2 : 18;
+        for (int r = 1; r < 8; ++r) l.colors[static_cast<size_t>(r)] = AmigaColor{static_cast<uint8_t>(r * 2), static_cast<uint8_t>(15 - r * 2), static_cast<uint8_t>(r)};
+        const bool source = y == 6 || y == 14;
+        if (source) {  // register 3 is reloaded in slot 5; its pixels use the new value (id 12) from there on
+            l.reload[5] = 3;
+            l.colors[12] = AmigaColor{9, 9, 1};
+        }
+        const bool free_line = y == 7 || y == 15;
+        if (free_line) {
+            l.colors = f.lines[static_cast<size_t>(y - 1)].colors;
+            const auto end = planes3_end_colors(f.lines[static_cast<size_t>(y - 1)]);
+            for (int r = 0; r < 8; ++r) l.colors[static_cast<size_t>(r)] = end[static_cast<size_t>(r)];
+            for (int b = 8; b < 28; ++b) l.colors[static_cast<size_t>(b)] = AmigaColor{};
+        }
+        for (int x = 0; x < 640; ++x) {
+            int v = (x / 8 + y) % 8;
+            if (!free_line && v == 3) v = 4;  // the other lines never use register 3 (it is reloaded in some)
+            f.pixels[static_cast<size_t>(y) * 640 + x] = static_cast<uint8_t>(v);
+        }
+    }
+    return f;
+}
+
+Image planes3_free_target() {
+    Image target(640, 16);
+    for (int y = 0; y < 16; ++y)
+        for (int x = 0; x < 640; ++x)
+            target.at(x, y) = RGBf{static_cast<float>((x * 7 + y * 13) % 64) / 63.f, static_cast<float>((x * 3 + y * 5) % 50) / 49.f, static_cast<float>((x + y * 11) % 40) / 39.f};
+    return target;
+}
+
 void test_optimizer() {
     std::printf("optimiser\n");
     const Image cells = cells_picture(640, 64);
@@ -940,34 +980,8 @@ void test_optimizer() {
     // free lines of 3 bitplanes: they show the colours their line above ended with, register 0 included, whatever the
     // optimiser does to the colours of the line above (the end value of register 0 is 0, not "the last empty slot")
     {
-        HiresFrame f = sprite_frame(16, false);  // 2 bands, free lines 7 and 15
-        Image target(640, 16);
-        for (int y = 0; y < 16; ++y)
-            for (int x = 0; x < 640; ++x)
-                target.at(x, y) = RGBf{static_cast<float>((x * 7 + y * 13) % 64) / 63.f, static_cast<float>((x * 3 + y * 5) % 50) / 49.f, static_cast<float>((x + y * 11) % 40) / 39.f};
-        for (int y = 0; y < 16; ++y) {
-            HiresLine& l = f.lines[static_cast<size_t>(y)];
-            l.mode = HiresLineMode::Planes3;
-            l.slot_offset = y % 2 == 0 ? 2 : 18;
-            for (int r = 1; r < 8; ++r) l.colors[static_cast<size_t>(r)] = AmigaColor{static_cast<uint8_t>(r * 2), static_cast<uint8_t>(15 - r * 2), static_cast<uint8_t>(r)};
-            const bool source = y == 6 || y == 14;
-            if (source) {  // register 3 is reloaded in slot 5; its pixels use the new value (id 12) from there on
-                l.reload[5] = 3;
-                l.colors[12] = AmigaColor{9, 9, 1};
-            }
-            const bool free_line = y == 7 || y == 15;
-            if (free_line) l.colors = f.lines[static_cast<size_t>(y - 1)].colors;
-            if (free_line) {
-                const auto end = planes3_end_colors(f.lines[static_cast<size_t>(y - 1)]);
-                for (int r = 0; r < 8; ++r) l.colors[static_cast<size_t>(r)] = end[static_cast<size_t>(r)];
-                for (int b = 8; b < 28; ++b) l.colors[static_cast<size_t>(b)] = AmigaColor{};
-            }
-            for (int x = 0; x < 640; ++x) {
-                int v = (x / 8 + y) % 8;
-                if (!free_line && v == 3) v = 4;  // the non-free lines never use register 3 (it is reloaded in some)
-                f.pixels[static_cast<size_t>(y) * 640 + x] = static_cast<uint8_t>(v);
-            }
-        }
+        HiresFrame f = planes3_free_frame();
+        const Image target = planes3_free_target();
         const std::string before = first_problem(f);
         check(hires_frame_problems(f).empty(), "the frame with 3-bitplane free lines is valid to begin with" + before);
         std::vector<OKLab> targets(static_cast<size_t>(640) * 16);
@@ -1052,6 +1066,558 @@ void test_optimizer() {
         bad.hires_blur_sigma = -1.f;
         PreviewResult br = pipeline.preview_source(cells, bad);
         check(br.success, "nonsense values of the optimiser options do not break it");
+    }
+}
+
+// ---- the file format (hires_ilbm.hpp, docs/hires-multicolor-format.md) ----
+
+struct RawChunk {
+    std::string id;
+    std::vector<uint8_t> data;
+};
+
+uint32_t rd32(const std::vector<uint8_t>& b, size_t pos) {
+    return static_cast<uint32_t>(b[pos]) << 24 | static_cast<uint32_t>(b[pos + 1]) << 16 | static_cast<uint32_t>(b[pos + 2]) << 8 | b[pos + 3];
+}
+
+// The chunks of the FORM ILBM, in order (the pad bytes dropped).
+std::vector<RawChunk> split_chunks(const std::vector<uint8_t>& file) {
+    std::vector<RawChunk> out;
+    size_t pos = 12;
+    const size_t end = 8 + rd32(file, 4);
+    while (pos + 8 <= end) {
+        RawChunk c;
+        c.id.assign(reinterpret_cast<const char*>(&file[pos]), 4);
+        const size_t n = rd32(file, pos + 4);
+        c.data.assign(file.begin() + static_cast<std::ptrdiff_t>(pos + 8), file.begin() + static_cast<std::ptrdiff_t>(pos + 8 + n));
+        out.push_back(std::move(c));
+        pos += 8 + n + (n & 1);
+    }
+    return out;
+}
+
+std::vector<uint8_t> join_chunks(const std::vector<RawChunk>& chunks) {
+    std::vector<uint8_t> body = {'I', 'L', 'B', 'M'};
+    for (const RawChunk& c : chunks) {
+        body.insert(body.end(), c.id.begin(), c.id.end());
+        const uint32_t n = static_cast<uint32_t>(c.data.size());
+        for (int s = 24; s >= 0; s -= 8) body.push_back(static_cast<uint8_t>(n >> s));
+        body.insert(body.end(), c.data.begin(), c.data.end());
+        if (n & 1) body.push_back(0);
+    }
+    std::vector<uint8_t> file = {'F', 'O', 'R', 'M'};
+    const uint32_t n = static_cast<uint32_t>(body.size());
+    for (int s = 24; s >= 0; s -= 8) file.push_back(static_cast<uint8_t>(n >> s));
+    file.insert(file.end(), body.begin(), body.end());
+    return file;
+}
+
+RawChunk* find_chunk(std::vector<RawChunk>& chunks, const std::string& id) {
+    for (RawChunk& c : chunks)
+        if (c.id == id) return &c;
+    return nullptr;
+}
+
+std::vector<uint8_t> build_file(const HiresFrame& f, bool compress = true) {
+    std::vector<uint8_t> bytes;
+    std::string err;
+    HiresIlbmOptions o;
+    o.compress = compress;
+    if (!build_hires_ilbm(f, o, &bytes, &err)) {
+        std::printf("  (build_hires_ilbm: %s)\n", err.c_str());
+        bytes.clear();
+    }
+    return bytes;
+}
+
+bool parse_ok(const std::vector<uint8_t>& bytes, HiresFrame* out = nullptr, std::string* err = nullptr) {
+    HiresFrame tmp;
+    return parse_hires_ilbm(bytes.data(), bytes.size(), out ? out : &tmp, err);
+}
+
+bool same_colors(const AmigaColor& a, const AmigaColor& b) { return a == b; }
+
+// The two frames show the same picture and have the same structure. What may differ: the value of a pixel under a sprite
+// (the writer picks the register for a viewer without sprites), entries of the colour tables that nothing uses.
+std::string frame_difference(const HiresFrame& a, const HiresFrame& b) {
+    if (a.width != b.width || a.height != b.height) return "size";
+    if (a.lace != b.lace || a.common_background != b.common_background) return "lace or common_background";
+    if (a.common_background && !same_colors(a.background, b.background)) return "background";
+    if (a.sprite_band_lines != b.sprite_band_lines || a.sprite_bands.size() != b.sprite_bands.size() || a.sprite_pixels != b.sprite_pixels) return "sprite layout or pixels";
+    for (size_t k = 0; k < a.sprite_bands.size(); ++k) {
+        if (a.sprite_bands[k].x != b.sprite_bands[k].x) return "sprite window of band " + std::to_string(k);
+        for (int v = 1; v <= kSpriteColors; ++v)
+            if (!same_colors(a.sprite_bands[k].colors[static_cast<size_t>(v)], b.sprite_bands[k].colors[static_cast<size_t>(v)])) return "sprite colour of band " + std::to_string(k);
+    }
+    for (int y = 0; y < a.height; ++y) {
+        const HiresLine& l = a.lines[static_cast<size_t>(y)];
+        const HiresLine& m = b.lines[static_cast<size_t>(y)];
+        const std::string where = "line " + std::to_string(y) + ": ";
+        if (l.mode != m.mode) return where + "mode";
+        const size_t n = l.mode == HiresLineMode::Planes3 ? 8 : 16;
+        for (size_t r = 0; r < n; ++r)
+            if (!same_colors(l.colors[r], m.colors[r])) return where + "colour of register " + std::to_string(r);
+        if (l.mode == HiresLineMode::Planes3) {
+            if (l.slot_offset != m.slot_offset) return where + "slot offset";
+            for (int s = 1; s <= kPlanes3MaxSlot; ++s) {
+                if (l.reload[static_cast<size_t>(s)] != m.reload[static_cast<size_t>(s)]) return where + "reload of slot " + std::to_string(s);
+                if (l.reload[static_cast<size_t>(s)] && !same_colors(l.colors[static_cast<size_t>(7 + s)], m.colors[static_cast<size_t>(7 + s)])) return where + "reload colour of slot " + std::to_string(s);
+            }
+        }
+        for (int x = 0; x < a.width; ++x) {
+            const size_t i = static_cast<size_t>(y) * a.width + x;
+            if (!a.sprite_pixels.empty() && a.sprite_pixels[i]) continue;
+            if (a.pixels[i] != b.pixels[i]) return where + "pixel " + std::to_string(x);
+        }
+    }
+    return "";
+}
+
+// ---- a reader written from the document, not from the library ----
+//
+// Returns the colour of every pixel (4 bits per gun) as the document says a player has to work it out.
+struct RefPicture {
+    bool ok = false;
+    std::string why;
+    int width = 0, height = 0;
+    std::vector<std::array<int, 3>> rgb;
+};
+
+RefPicture reference_read(const std::vector<uint8_t>& f) {
+    RefPicture pic;
+    auto be16 = [&](const std::vector<uint8_t>& d, size_t o) { return static_cast<int>(d[o]) << 8 | d[o + 1]; };
+    auto word_rgb = [](int w) { return std::array<int, 3>{w >> 8 & 15, w >> 4 & 15, w & 15}; };
+    std::vector<RawChunk> chunks = split_chunks(f);
+    auto get = [&](const char* id) -> const std::vector<uint8_t>* {
+        for (const RawChunk& c : chunks)
+            if (c.id == id) return &c.data;
+        return nullptr;
+    };
+    const auto *bmhd = get("BMHD"), *hmch = get("HMCH"), *hmln = get("HMLN"), *body = get("BODY"), *hmsb = get("HMSB"), *hmsp = get("HMSP");
+    if (!bmhd || !hmch || !hmln || !body) { pic.why = "chunk missing"; return pic; }
+    const int W = be16(*bmhd, 0), H = be16(*bmhd, 2), compression = (*bmhd)[10];
+    const int flags = be16(*hmch, 2), band_lines = be16(*hmch, 8);
+    const bool common = (flags & 2) != 0;
+    pic.width = W;
+    pic.height = H;
+
+    // BODY: per line 4 plane rows, plane 0 first, ByteRun1 per row
+    const size_t rb = static_cast<size_t>((W + 15) / 16 * 2);
+    std::vector<std::vector<uint8_t>> rows;
+    {
+        size_t pos = 0;
+        for (int i = 0; i < H * 4; ++i) {
+            std::vector<uint8_t> row;
+            if (compression == 0) {
+                row.assign(body->begin() + static_cast<std::ptrdiff_t>(pos), body->begin() + static_cast<std::ptrdiff_t>(pos + rb));
+                pos += rb;
+            } else {
+                while (row.size() < rb) {
+                    const int c = static_cast<int8_t>((*body)[pos++]);
+                    if (c >= 0) {
+                        for (int k = 0; k <= c; ++k) row.push_back((*body)[pos++]);
+                    } else if (c != -128) {
+                        for (int k = 0; k < 1 - c; ++k) row.push_back((*body)[pos]);
+                        ++pos;
+                    }
+                }
+            }
+            rows.push_back(row);
+        }
+    }
+
+    // sprites: HMSB then HMSP
+    std::vector<int> sprite(static_cast<size_t>(W) * H, 0);
+    std::vector<std::array<std::array<int, 3>, 16>> band_colors;
+    if (band_lines) {
+        const int bands = H / band_lines;
+        size_t q = 0;
+        for (int k = 0; k < bands; ++k) {
+            std::array<int, 4> x{};
+            for (int s = 0; s < 4; ++s) x[static_cast<size_t>(s)] = static_cast<int16_t>(be16(*hmsb, static_cast<size_t>(38 * k + 2 * s)));
+            std::array<std::array<int, 3>, 16> cols{};
+            for (int v = 1; v <= 15; ++v) cols[static_cast<size_t>(v)] = word_rgb(be16(*hmsb, static_cast<size_t>(38 * k + 8 + 2 * (v - 1))));
+            band_colors.push_back(cols);
+            for (int s = 0; s < 4; ++s) {
+                if (x[static_cast<size_t>(s)] < 0) continue;
+                for (int i = 0; i < band_lines; ++i)
+                    for (int byte = 0; byte < 8; ++byte, ++q) {
+                        const int hi = (*hmsp)[q] >> 4, lo = (*hmsp)[q] & 15;
+                        const size_t y = static_cast<size_t>(k * band_lines + i);
+                        const int x0 = x[static_cast<size_t>(s)] + 4 * byte;  // two sprite pixels = four HiRes pixels
+                        for (int d = 0; d < 2; ++d) sprite[y * W + static_cast<size_t>(x0 + d)] = hi;
+                        for (int d = 2; d < 4; ++d) sprite[y * W + static_cast<size_t>(x0 + d)] = lo;
+                    }
+            }
+        }
+    }
+
+    // lines
+    pic.rgb.resize(static_cast<size_t>(W) * H);
+    std::array<std::array<int, 3>, 16> pal{};
+    if (common) pal[0] = word_rgb(be16(*hmch, 10));
+    size_t pos = 0;
+    for (int y = 0; y < H; ++y) {
+        const int lflags = be16(*hmln, pos), mask = be16(*hmln, pos + 2);
+        pos += 4;
+        for (int r = 0; r < 16; ++r)
+            if (mask >> r & 1) { pal[static_cast<size_t>(r)] = word_rgb(be16(*hmln, pos)); pos += 2; }
+        std::array<std::array<int, 3>, 16> reg = pal;
+        std::vector<std::array<int, 3>> reload_colour(21);
+        std::vector<int> reload_reg(21, 0);
+        const bool planes3 = lflags & 1;
+        const int offset = (lflags & 2) ? 18 : 2;
+        if (planes3) {
+            const uint32_t rm = static_cast<uint32_t>(be16(*hmln, pos)) << 16 | static_cast<uint32_t>(be16(*hmln, pos + 2));
+            pos += 4;
+            for (int b = 1; b <= 20; ++b)
+                if (rm >> (b - 1) & 1) {
+                    const int w = be16(*hmln, pos);
+                    pos += 2;
+                    reload_reg[static_cast<size_t>(b)] = w >> 12 & 7;
+                    reload_colour[static_cast<size_t>(b)] = word_rgb(w & 0xFFF);
+                }
+        }
+        int next = 1;
+        for (int x = 0; x < W; ++x) {
+            if (planes3)
+                while (next <= 20 && 32 * next - offset <= x) {
+                    if (reload_reg[static_cast<size_t>(next)]) reg[static_cast<size_t>(reload_reg[static_cast<size_t>(next)])] = reload_colour[static_cast<size_t>(next)];
+                    ++next;
+                }
+            int r = 0;
+            for (int p = 0; p < 4; ++p) r |= (rows[static_cast<size_t>(y * 4 + p)][static_cast<size_t>(x / 8)] >> (7 - x % 8) & 1) << p;
+            const int sp = sprite[static_cast<size_t>(y) * W + x];
+            pic.rgb[static_cast<size_t>(y) * W + x] = sp ? band_colors[static_cast<size_t>(y / band_lines)][static_cast<size_t>(sp)] : reg[static_cast<size_t>(r)];
+        }
+        // the registers 8..15 of a line of 3 bitplanes keep their colours (pal is not touched by the reloads)
+    }
+    pic.ok = true;
+    return pic;
+}
+
+std::string reference_difference(const HiresFrame& f, const std::vector<uint8_t>& file) {
+    const RefPicture pic = reference_read(file);
+    if (!pic.ok) return pic.why;
+    if (pic.width != f.width || pic.height != f.height) return "size";
+    for (int y = 0; y < f.height; ++y)
+        for (int x = 0; x < f.width; ++x) {
+            const AmigaColor c = hires_pixel_color(f, x, y);
+            const auto& g = pic.rgb[static_cast<size_t>(y) * f.width + x];
+            if (c.r4 != g[0] || c.g4 != g[1] || c.b4 != g[2]) return "pixel " + std::to_string(x) + "," + std::to_string(y);
+        }
+    return "";
+}
+
+void test_hires_ilbm() {
+    std::printf("hires ILBM file (write, read)\n");
+
+    // frames of every kind the encoder makes, and the hand-made one
+    struct Sample { std::string name; HiresFrame frame; };
+    std::vector<Sample> samples;
+    const Image cells = cells_picture(640, 64), banded = banded_picture(640, 64);
+    samples.push_back({"Dynamic HiRes", encode_optimized(cells, 0, false, false, false, false)});
+    samples.push_back({"Dynamic HiRes, optimised", encode_optimized(banded, 2, false, false, false, false)});
+    samples.push_back({"hires multicolor, 3-bitplane lines", encode_optimized(banded, 0, true, false)});
+    samples.push_back({"hires multicolor with sprites", encode_optimized(cells, 2, true, true)});
+    samples.push_back({"interlaced hires multicolor with sprites", encode_optimized(cells, 2, true, true, true)});
+    samples.push_back({"hand-made 3-bitplane free lines", planes3_free_frame()});
+    {
+        HiresFrame f = planes3_free_frame();
+        for (int x = 64; x < 64 + 32; ++x) set_sprite(f, x & ~1, 2, 1 + (x / 2) % 15);
+        for (int x = 608; x < 640; x += 2) set_sprite(f, x, 12, 15);
+        samples.push_back({"hand-made, with sprite pixels", f});
+    }
+    {
+        HiresFrame f = sprite_frame(40, false);  // lines of 4 bitplanes with sprite pixels, 5 bands
+        for (int y = 0; y < 40; ++y)
+            for (int x = 0; x < 640; ++x) f.pixels[static_cast<size_t>(y) * 640 + x] = static_cast<uint8_t>((x / 3 + y) % 16);
+        for (int x = 0; x < 32; x += 2) set_sprite(f, x, 1, 1 + x / 2 % 15);
+        f.sprite_bands[1].x = {{-1, 100, -1, 300}};
+        for (int x = 100; x < 132; x += 2) set_sprite(f, x, 9, 7);
+        samples.push_back({"hand-made, 4 bitplanes with sprites", f});
+    }
+
+    for (const Sample& s : samples) {
+        check(hires_frame_problems(s.frame).empty(), s.name + ": the sample is a valid frame" + first_problem(s.frame));
+        for (int compress = 0; compress < 2; ++compress) {
+            const std::string what = s.name + (compress ? ", ByteRun1" : ", uncompressed");
+            const std::vector<uint8_t> file = build_file(s.frame, compress != 0);
+            std::string err;
+            HiresFrame back;
+            const bool ok = !file.empty() && parse_ok(file, &back, &err);
+            check(ok, what + ": it reads back" + (ok ? "" : ": " + err));
+            if (!ok) continue;
+            check(frame_difference(s.frame, back).empty(), what + ": the same frame comes back (" + frame_difference(s.frame, back) + ")");
+            check(hires_frame_problems(back).empty(), what + ": and it is one the hardware can show");
+            const Image a = decode_hires(s.frame), b = decode_hires(back);
+            bool same = true;
+            for (int y = 0; y < a.height() && same; ++y)
+                for (int x = 0; x < a.width(); ++x)
+                    if (!(a.at(x, y).r == b.at(x, y).r && a.at(x, y).g == b.at(x, y).g && a.at(x, y).b == b.at(x, y).b)) { same = false; break; }
+            check(same, what + ": the picture is the same, pixel for pixel");
+            check(reference_difference(s.frame, file).empty(), what + ": a reader written from the document sees the same picture (" + reference_difference(s.frame, file) + ")");
+        }
+    }
+
+    // the file is an ordinary HiRes ILBM: what a viewer reads
+    {
+        const HiresFrame& f = samples[3].frame;
+        std::vector<RawChunk> chunks = split_chunks(build_file(f, true));
+        std::vector<std::string> ids;
+        for (const RawChunk& c : chunks) ids.push_back(c.id);
+        const std::vector<std::string> want = {"BMHD", "CMAP", "CAMG", "PCHG", "HMCH", "HMLN", "HMSB", "HMSP", "BODY"};
+        check(ids == want, "the chunks are BMHD CMAP CAMG PCHG HMCH HMLN HMSB HMSP BODY, in this order");
+        const RawChunk* bmhd = find_chunk(chunks, "BMHD");
+        const RawChunk* camg = find_chunk(chunks, "CAMG");
+        check(bmhd && bmhd->data.size() == 20 && bmhd->data[8] == 4 && bmhd->data[10] == 1 && camg && camg->data.size() == 4 && rd32(camg->data, 0) == 0x8000u,
+              "BMHD says 4 bitplanes and ByteRun1, CAMG says HiRes");
+        const RawChunk* hmch = find_chunk(chunks, "HMCH");
+        check(hmch && hmch->data.size() == 20 && hmch->data[0] == 0 && hmch->data[1] == 1, "HMCH is 20 bytes, version 1");
+        const std::vector<uint8_t> nosprites = build_file(samples[2].frame, true);
+        std::vector<RawChunk> c2 = split_chunks(nosprites);
+        check(!find_chunk(c2, "HMSB") && !find_chunk(c2, "HMSP"), "a frame without sprites has no sprite chunks");
+    }
+    {
+        // interlace: CAMG has LACE, HMCH bit 0, 16 image lines per sprite band
+        std::vector<RawChunk> c = split_chunks(build_file(samples[4].frame, true));
+        const std::vector<uint8_t>& h = find_chunk(c, "HMCH")->data;
+        check(rd32(find_chunk(c, "CAMG")->data, 0) == 0x8004u && (h[3] & 1) == 1 && h[8] == 0 && h[9] == 16, "interlaced: CAMG HIRES|LACE, HMCH bit 0 and 16 lines per sprite band");
+        const std::vector<uint8_t>& h2 = find_chunk(c, "HMCH")->data;
+        check((h2[3] & 2) == 2, "register 0 is common to all lines: HMCH bit 1");
+        std::vector<RawChunk> d = split_chunks(build_file(samples[0].frame, true));
+        check((find_chunk(d, "HMCH")->data[3] & 2) == 0 && find_chunk(d, "HMCH")->data[10] == 0 && find_chunk(d, "HMCH")->data[11] == 0, "Dynamic HiRes: no common register 0, background 0");
+    }
+
+    // PCHG, CMAP, CAMG and BMHD are what write_hires_pchg_ilbm() writes for a frame of 4-bitplane lines; BODY too (the registers are the pixels)
+    {
+        const HiresFrame& f = samples[1].frame;
+        const std::string path = std::string(RENDERHAM_TMPDIR) + "/dynamic_for_comparison.iff";
+        IlbmWriteOptions wo;
+        wo.compress = false;
+        wo.lace = f.lace;
+        std::string err;
+        const bool wrote = write_hires_pchg_ilbm(f, path, wo, &err);
+        std::ifstream in(path, std::ios::binary);
+        const std::vector<uint8_t> old((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        std::filesystem::remove(path);
+        check(wrote && !old.empty(), "the Dynamic HiRes file of write_hires_pchg_ilbm() for comparison" + err);
+        std::vector<RawChunk> a = split_chunks(old), b = split_chunks(build_file(f, false));
+        bool same = true;
+        for (const char* id : {"BMHD", "CMAP", "CAMG", "PCHG", "BODY"}) {
+            const RawChunk *x = find_chunk(a, id), *y = find_chunk(b, id);
+            if (!x || !y || x->data != y->data) { same = false; std::printf("    (%s differs)\n", id); }
+        }
+        check(same, "for 4-bitplane lines the picture chunks are the same as those of write_hires_pchg_ilbm (BMHD, CMAP, CAMG, PCHG, BODY)");
+    }
+
+    // a viewer that only knows PCHG: the colours the lines start with; lines of 3 bitplanes keep registers 8..15 of the line above
+    {
+        const HiresFrame& f = samples[2].frame;  // has 3-bitplane lines
+        int p3 = 0;
+        for (const HiresLine& l : f.lines) p3 += l.mode == HiresLineMode::Planes3;
+        PchgInfo info;
+        std::vector<uint8_t> bytes;
+        std::string err;
+        check(build_hires_ilbm(f, {}, &bytes, &err, &info) && p3 > 0 && info.chunk_written && info.total_changes > 0,
+              "a PCHG chunk is written for the start colours, and its figures are reported (" + std::to_string(info.total_changes) + " changes, at most " + std::to_string(info.max_changes) + ")");
+    }
+
+    // pixels under a sprite: the stored register is the one whose start colour is nearest to the sprite's
+    {
+        HiresFrame f = sprite_frame(16, false);
+        for (int x = 0; x < 640; ++x) f.pixels[static_cast<size_t>(3) * 640 + x] = static_cast<uint8_t>(x % 16);
+        for (int x = 0; x < 32; x += 2) set_sprite(f, x, 3, 1 + (x / 2) % 15);
+        HiresFrame back;
+        std::string err;
+        const bool ok = parse_ok(build_file(f), &back, &err);
+        bool nearest = ok;
+        for (int x = 0; x < 32 && ok; ++x) {
+            const AmigaColor sc = f.sprite_bands[0].colors[static_cast<size_t>(1 + (x / 2) % 15)];
+            auto dist = [&](const AmigaColor& c) {
+                const OKLab p = srgb_to_oklab(c.to_srgb()), q = srgb_to_oklab(sc.to_srgb());
+                return (p.L - q.L) * (p.L - q.L) + (p.a - q.a) * (p.a - q.a) + (p.b - q.b) * (p.b - q.b);
+            };
+            const int got = back.pixels[static_cast<size_t>(3) * 640 + x];
+            for (int r = 0; r < 16; ++r)
+                if (dist(f.lines[3].colors[static_cast<size_t>(r)]) < dist(f.lines[3].colors[static_cast<size_t>(got)]) - 1e-12) nearest = false;
+        }
+        check(ok && nearest, "under a sprite pixel the file holds the register with the colour nearest to the sprite's" + (ok ? std::string() : err));
+    }
+
+    // unknown chunks are skipped, wherever they are
+    {
+        const std::vector<uint8_t> file = build_file(samples[3].frame);
+        std::vector<RawChunk> chunks = split_chunks(file);
+        chunks.insert(chunks.begin() + 1, RawChunk{"ANNO", {'h', 'i', '!'}});  // odd length: pad byte
+        chunks.insert(chunks.end() - 1, RawChunk{"ZZZZ", {1, 2, 3, 4}});
+        chunks.push_back(RawChunk{"(c) ", {'x'}});
+        HiresFrame back;
+        std::string err;
+        const bool ok = parse_ok(join_chunks(chunks), &back, &err);
+        check(ok && frame_difference(samples[3].frame, back).empty(), "chunks of other programs (ANNO, an unknown one, after BODY too) are skipped" + err);
+        // CMAP and PCHG are for other viewers only: the reader does not need them
+        std::vector<RawChunk> bare;
+        for (const RawChunk& c : split_chunks(file))
+            if (c.id != "CMAP" && c.id != "PCHG") bare.push_back(c);
+        check(parse_ok(join_chunks(bare), &back, &err) && frame_difference(samples[3].frame, back).empty(), "CMAP and PCHG are not needed to read the file");
+    }
+
+    // files that are not good
+    {
+        const std::vector<uint8_t> good = build_file(samples[3].frame, false);
+        auto refused = [&](const std::string& what, const std::vector<uint8_t>& bytes, const std::string& message_part) {
+            HiresFrame back;
+            back.width = 123;  // must stay as it is
+            std::string err;
+            const bool ok = parse_hires_ilbm(bytes.data(), bytes.size(), &back, &err);
+            check(!ok && back.width == 123 && err.find(message_part) != std::string::npos, "refused: " + what + (ok ? "" : " (" + err + ")"));
+        };
+        auto mutate = [&](const std::string& id, const std::function<void(std::vector<uint8_t>&)>& fn) {
+            std::vector<RawChunk> chunks = split_chunks(good);
+            fn(find_chunk(chunks, id)->data);
+            return join_chunks(chunks);
+        };
+        refused("nothing", {}, "not an IFF");
+        refused("not a FORM", {'L', 'I', 'S', 'T', 0, 0, 0, 4, 'I', 'L', 'B', 'M'}, "not an IFF");
+        {
+            std::vector<uint8_t> b = good;
+            b[8] = 'P';
+            refused("a FORM of another type", b, "not an IFF ILBM");
+        }
+        {
+            std::vector<uint8_t> b = good;
+            b.resize(b.size() - 10);
+            refused("a file that is cut off", b, "cut off");
+        }
+        {
+            std::vector<RawChunk> chunks = split_chunks(good);
+            std::vector<RawChunk> keep;
+            for (const RawChunk& c : chunks)
+                if (c.id != "HMCH") keep.push_back(c);
+            refused("a plain HiRes picture (no HMCH)", join_chunks(keep), "no HMCH");
+        }
+        for (const char* gone : {"HMLN", "BODY", "BMHD", "HMSB", "HMSP"}) {
+            std::vector<RawChunk> chunks = split_chunks(good), keep;
+            for (const RawChunk& c : chunks)
+                if (c.id != gone) keep.push_back(c);
+            refused(std::string("without ") + gone, join_chunks(keep), "");
+        }
+        for (const char* twice : {"HMLN", "HMCH", "BODY", "HMSP"}) {
+            std::vector<RawChunk> chunks = split_chunks(good);
+            chunks.insert(chunks.begin() + 5, *find_chunk(chunks, twice));
+            refused(std::string(twice) + " twice", join_chunks(chunks), "twice");
+        }
+        refused("version 2", mutate("HMCH", [](auto& d) { d[1] = 2; }), "version");
+        refused("unknown flags", mutate("HMCH", [](auto& d) { d[3] |= 0x40; }), "flags");
+        refused("a timing other than PAL", mutate("HMCH", [](auto& d) { d[13] = 1; }), "timing");
+        refused("reserved fields that are not 0", mutate("HMCH", [](auto& d) { d[19] = 1; }), "reserved");
+        refused("a size that BMHD does not have", mutate("HMCH", [](auto& d) { d[5] = 32; }), "disagree");
+        refused("interlace that CAMG does not have", mutate("HMCH", [](auto& d) { d[3] |= 1; }), "interlace");
+        refused("7 lines per sprite band", mutate("HMCH", [](auto& d) { d[9] = 7; }), "sprite band");
+        refused("no sprites in HMCH but sprite chunks", mutate("HMCH", [](auto& d) { d[9] = 0; }), "no sprites");
+        refused("HMCH that is too short", mutate("HMCH", [](auto& d) { d.pop_back(); d.pop_back(); }), "HMCH");
+        refused("HMLN one word short", mutate("HMLN", [](auto& d) { d.resize(d.size() - 2); }), "HMLN");
+        refused("HMLN one word too long", mutate("HMLN", [](auto& d) { d.push_back(0); d.push_back(0); }), "HMLN");
+        refused("HMLN with unknown line flags", mutate("HMLN", [](auto& d) { d[1] |= 0x80; }), "flags");
+        refused("a change of register 0 with a common background", mutate("HMLN", [](auto& d) { d[3] |= 1; }), "register 0");
+        refused("HMSB of the wrong size", mutate("HMSB", [](auto& d) { d.resize(d.size() - 38); }), "HMSB");
+        refused("HMSB with a window at an odd x", mutate("HMSB", [](auto& d) { d[1] = 1; }), "window");
+        refused("HMSB with a window outside the picture", mutate("HMSB", [](auto& d) { d[0] = 0x02; d[1] = 0x80; }), "window");
+        refused("HMSP of the wrong size", mutate("HMSP", [](auto& d) { d.resize(d.size() - 8); }), "HMSP");
+        refused("BODY that is too short", mutate("BODY", [](auto& d) { d.resize(d.size() - 100); }), "BODY");
+        refused("a sprite pixel in a free line", mutate("HMSP", [](auto& d) { d[7 * 8] = 0x11; }), "hardware");
+        // a bit in the fourth bitplane of a 3-bitplane line
+        {
+            const HiresFrame& f = samples[2].frame;
+            int y3 = -1;
+            for (int y = 0; y < f.height && y3 < 0; ++y)
+                if (f.lines[static_cast<size_t>(y)].mode == HiresLineMode::Planes3) y3 = y;
+            std::vector<RawChunk> chunks = split_chunks(build_file(f, false));
+            const size_t rb = 80;
+            find_chunk(chunks, "BODY")->data[(static_cast<size_t>(y3) * 4 + 3) * rb + 5] = 0x10;
+            refused("a 3-bitplane line that uses the fourth bitplane", join_chunks(chunks), "fourth bitplane");
+        }
+        // a line that breaks a rule of the hardware: register 0 reloaded is a format error, the first pixel of a slot using the reloaded register is not
+        {
+            HiresFrame f = planes3_free_frame();
+            std::vector<RawChunk> chunks = split_chunks(build_file(f, false));
+            // line 6: reload of slot 5 names register 3; make the pixel at the start of slot 5 (x = 32*5-2 = 158 on this even line) use register 3
+            const size_t rb = 80;
+            std::vector<uint8_t>& body = find_chunk(chunks, "BODY")->data;
+            const size_t y = 6;
+            const int x = 32 * 5 - f.lines[y].slot_offset;
+            for (int p = 0; p < 4; ++p) {
+                uint8_t& byte = body[(y * 4 + static_cast<size_t>(p)) * rb + static_cast<size_t>(x / 8)];
+                const uint8_t bit = static_cast<uint8_t>(0x80 >> (x % 8));
+                byte = static_cast<uint8_t>(p < 2 ? byte | bit : byte & ~bit);  // register 3 = planes 0 and 1
+            }
+            refused("the first pixel of a slot with the register that is reloaded there", join_chunks(chunks), "reloaded");
+        }
+    }
+
+    // bit flips and cut-off files: always an answer, never a crash, and what is accepted is a picture the hardware can show
+    {
+        const std::vector<uint8_t> good = build_file(samples[6].frame, true);
+        uint32_t seed = 12345;
+        auto next = [&]() { seed = seed * 1664525u + 1013904223u; return seed >> 8; };
+        int accepted = 0, refused_n = 0;
+        bool all_valid = true;
+        for (int i = 0; i < 600; ++i) {
+            std::vector<uint8_t> b = good;
+            const int flips = 1 + i % 3;
+            for (int k = 0; k < flips; ++k) b[next() % b.size()] ^= static_cast<uint8_t>(1u << (next() % 8));
+            HiresFrame back;
+            if (parse_hires_ilbm(b.data(), b.size(), &back, nullptr)) {
+                ++accepted;
+                all_valid &= hires_frame_problems(back).empty();
+            } else {
+                ++refused_n;
+            }
+        }
+        check(all_valid && refused_n > 0, "600 files with flipped bits: " + std::to_string(accepted) + " accepted (all valid frames), " + std::to_string(refused_n) + " refused");
+        int cut_ok = 0;
+        for (size_t n = 0; n < good.size(); n += 1 + n / 40) {
+            HiresFrame back;
+            if (parse_hires_ilbm(good.data(), n, &back, nullptr)) ++cut_ok;
+        }
+        check(cut_ok == 0, "no file that is cut off is accepted");
+    }
+
+    // the writer refuses what the hardware cannot show, and sizes that do not fit
+    {
+        std::vector<uint8_t> bytes;
+        std::string err;
+        HiresFrame bad = samples[3].frame;
+        bad.lines[3].colors[0] = AmigaColor{1, 1, 1};
+        check(!build_hires_ilbm(bad, {}, &bytes, &err) && err.find("hardware") != std::string::npos && bytes.empty(), "a frame with a problem is not written (" + err + ")");
+        HiresFrame small = samples[0].frame;
+        small.pixels.pop_back();
+        check(!build_hires_ilbm(small, {}, &bytes, &err), "a frame whose tables do not match its size is not written");
+        check(!build_hires_ilbm(HiresFrame{}, {}, &bytes, &err), "an empty frame is not written");
+    }
+
+    // files
+    {
+        const std::string path = std::string(RENDERHAM_TMPDIR) + "/multicolor_roundtrip.iff";
+        std::string err;
+        PchgInfo info;
+        check(write_hires_ilbm(samples[4].frame, path, {}, &err, &info) && std::filesystem::exists(path) && info.chunk_written, "write_hires_ilbm writes a file" + err);
+        HiresFrame back;
+        check(read_hires_ilbm(path, &back, &err) && frame_difference(samples[4].frame, back).empty(), "read_hires_ilbm reads it back" + err);
+        std::ifstream in(path, std::ios::binary);
+        const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        check(rd32(bytes, 4) + 8 == bytes.size() && std::memcmp(bytes.data(), "FORM", 4) == 0 && std::memcmp(&bytes[8], "ILBM", 4) == 0, "the FORM size is the size of the file");
+        std::filesystem::remove(path);
+        check(!read_hires_ilbm(path, &back, &err) && err.find("could not open") != std::string::npos, "reading a file that is not there is refused");
+        check(!write_hires_ilbm(samples[0].frame, std::string(RENDERHAM_TMPDIR) + "/no-such-dir/x.iff", {}, &err) && err.find("could not open") != std::string::npos,
+              "writing into a folder that is not there is refused");
+        // a Dynamic HiRes file of write_hires_pchg_ilbm is a plain ILBM for this reader
+        const std::string old = std::string(RENDERHAM_TMPDIR) + "/old_dynamic.iff";
+        IlbmWriteOptions wo;
+        check(write_hires_pchg_ilbm(samples[0].frame, old, wo, &err) && !read_hires_ilbm(old, &back, &err) && err.find("no HMCH") != std::string::npos,
+              "a file from write_hires_pchg_ilbm (no HMCH) is refused as not hires multicolor");
+        std::filesystem::remove(old);
     }
 }
 
@@ -1263,6 +1829,7 @@ int main() {
     test_sprite_validator();
     test_sprite_encoder();
     test_optimizer();
+    test_hires_ilbm();
     test_flat_and_cancel();
     test_pipeline();
     test_cli();
