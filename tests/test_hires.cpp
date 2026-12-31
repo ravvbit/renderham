@@ -24,8 +24,8 @@
 //  * Dynamic HiRes is saved as an IFF ILBM with a PCHG chunk, and a parser written here from the
 //    specification (not from the writer) reads back exactly the picture that was encoded, with
 //    and without ByteRun1 and with and without interlace;
-//  * the pipeline and the command line accept the modes with a width of 640 only, and hires
-//    multicolor cannot be saved yet.
+//  * the pipeline and the command line accept the modes with a width of 640 only, and both modes
+//    can be saved; a saved hires multicolor file reads back as the frame that was previewed.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -1693,9 +1693,60 @@ void test_pipeline() {
     const std::string out_iff = std::string(RENDERHAM_TMPDIR) + "/hires_out.iff";
     std::filesystem::remove(out_iff);
     src.save_png(src_png);
+
+    // Hires multicolor is saved with the extension chunks, and reading the file gives back exactly the
+    // previewed frame: as it is, without the sprites, without ByteRun1, interlaced.
+    PreviewResult mprev = pipeline.preview(src_png, o);  // from the same PNG, not the float picture
     ConversionResult cr = pipeline.convert(src_png, out_iff, o);
-    check(!cr.success && cr.error_message.find("cannot be saved") != std::string::npos, "convert() says it cannot save yet");
-    check(!std::filesystem::exists(out_iff), "and writes no file");
+    check(cr.success && std::filesystem::exists(out_iff), "convert() saves hires multicolor (" + cr.error_message + ")");
+    check(cr.hires_stats.max_colors_per_line == mprev.hires_stats.max_colors_per_line && cr.lace == mprev.lace &&
+              cr.mean_oklab_error == mprev.mean_oklab_error,
+          "ConversionResult carries the colour counts, the interlace decision and the error");
+    {
+        HiresFrame back;
+        std::string err;
+        const bool ok = read_hires_ilbm(out_iff, &back, &err);
+        check(ok && mprev.success && frame_difference(mprev.hires_frame, back).empty(),
+              "the saved file reads back as the previewed frame (" + err + frame_difference(mprev.hires_frame, back) + ")");
+        check(back.common_background && back.sprite_band_lines != 0 && cr.hires_stats.planes3_lines > 0 && cr.hires_stats.sprite_pixels > 0,
+              "and the picture does use 3-bitplane lines and sprites");
+    }
+    struct MulticolorVariant {
+        const char* what;
+        bool sprites, compress, lace;
+        int optimize;
+    };
+    for (const MulticolorVariant v : {MulticolorVariant{"without sprites", false, true, false, 4},
+                                       MulticolorVariant{"without ByteRun1", true, false, false, 4},
+                                       MulticolorVariant{"interlaced", true, true, true, 4},
+                                       MulticolorVariant{"without the optimiser", true, true, false, 0}}) {
+        ConversionOptions mo = o;
+        mo.hires_sprites = v.sprites;
+        mo.compress = v.compress;
+        mo.lace = v.lace;
+        mo.hires_optimize_passes = v.optimize;
+        const std::string var_iff = std::string(RENDERHAM_TMPDIR) + "/hires_variant.iff";
+        std::filesystem::remove(var_iff);
+        ConversionResult vr = pipeline.convert(src_png, var_iff, mo);
+        PreviewResult vp = pipeline.preview(src_png, mo);
+        HiresFrame back;
+        std::string err;
+        const bool ok = vr.success && read_hires_ilbm(var_iff, &back, &err);
+        check(ok && vp.success && frame_difference(vp.hires_frame, back).empty() && back.lace == v.lace && vr.lace == v.lace &&
+                  (back.sprite_band_lines != 0) == v.sprites,
+              std::string("hires multicolor ") + v.what + ": the file reads back as the previewed frame (" + vr.error_message + err + ")");
+    }
+    {
+        // the same picture compressed and not: the file gets bigger without ByteRun1, but the frame is the same
+        ConversionOptions raw = o;
+        raw.compress = false;
+        const std::string raw_iff = std::string(RENDERHAM_TMPDIR) + "/hires_raw.iff";
+        check(pipeline.convert(src_png, raw_iff, raw).success &&
+                  std::filesystem::file_size(raw_iff) > std::filesystem::file_size(out_iff),
+              "ByteRun1 makes the file smaller");
+    }
+    check(!pipeline.convert(src_png, std::string(RENDERHAM_TMPDIR) + "/no-such-dir/x.iff", o).success,
+          "an unwritable path fails for hires multicolor too");
 
     // Dynamic HiRes can be saved: IFF ILBM with PCHG, and the file shows what the preview shows.
     ConversionOptions dyn_save = o;
@@ -1782,7 +1833,7 @@ void test_cli() {
     rc = run("--mode hires-multicolor -i \"" + in + "\" --preview \"" + preview + "\" --blur 9", &out);
     check(rc == 1, "--blur 9 is refused");
     rc = run("--mode hires-multicolor -i \"" + in + "\"", &out);
-    check(rc == 1 && out.find("--preview") != std::string::npos, "without --preview it refuses");
+    check(rc == 1 && out.find("--output or --preview") != std::string::npos, "without --output and --preview it refuses");
     {
         const std::string strict_iff = std::string(RENDERHAM_TMPDIR) + "/cli_strict.iff";
         std::filesystem::remove(strict_iff);
@@ -1794,8 +1845,35 @@ void test_cli() {
         rc = run("-i \"" + in + "\" -o \"" + strict_iff + "\" --strict-pchg", &out);
         check(rc == 1 && out.find("strict PCHG") != std::string::npos, "--strict-pchg without dynamic-hires is refused");
     }
-    rc = run("--mode hires-multicolor -i \"" + in + "\" -o \"" + std::string(RENDERHAM_TMPDIR) + "/x.iff\" --preview \"" + preview + "\"", &out);
-    check(rc == 1 && out.find("cannot save") != std::string::npos, "with --output it refuses");
+    {
+        const std::string mc_iff = std::string(RENDERHAM_TMPDIR) + "/cli_multicolor.iff";
+        std::filesystem::remove(mc_iff);
+        std::filesystem::remove(preview);
+        rc = run("--mode hires-multicolor -i \"" + in + "\" -o \"" + mc_iff + "\" --preview \"" + preview + "\" --height 64 --fit stretch", &out);
+        check(rc == 0 && out.find("HMCH") != std::string::npos && out.find("PCHG:") == std::string::npos && std::filesystem::exists(mc_iff) &&
+                  std::filesystem::exists(preview),
+              "hires-multicolor with --output saves the file (and the preview if asked) and says what is in it");
+        HiresFrame back;
+        std::string err;
+        check(read_hires_ilbm(mc_iff, &back, &err) && back.width == 640 && back.lines.size() == 64 && back.common_background &&
+                  back.sprite_band_lines != 0,
+              "the CLI file reads back: 640x64, common background, sprites (" + err + ")");
+        // what the file decodes to is what the preview PNG shows
+        auto pimg = Image::load(preview);
+        const Image dec = decode_hires(back);
+        bool same = pimg && pimg->width() == dec.width() && pimg->height() == dec.height();
+        for (int y = 0; same && y < dec.height(); ++y)
+            for (int x = 0; same && x < dec.width(); ++x) {
+                const RGBf a = pimg->at(x, y), b = dec.at(x, y);  // the PNG has 8 bits per channel
+                same = std::fabs(a.r - b.r) < 1.5f / 255 && std::fabs(a.g - b.g) < 1.5f / 255 && std::fabs(a.b - b.b) < 1.5f / 255;
+            }
+        check(same, "and it decodes to the picture of the preview PNG");
+        rc = run("--mode hires-multicolor -i \"" + in + "\" -o \"" + mc_iff + "\" --height 64 --fit stretch --no-sprites --no-compress", &out);
+        HiresFrame nosp;
+        check(rc == 0 && read_hires_ilbm(mc_iff, &nosp, &err) && nosp.sprite_band_lines == 0, "--no-sprites leaves the sprite chunks out of the file");
+        rc = run("--mode hires-multicolor -i \"" + in + "\" -o \"" + std::string(RENDERHAM_TMPDIR) + "/no-such-dir/x.iff\" --height 64 --fit stretch", &out);
+        check(rc == 1 && out.find("failed to write") != std::string::npos, "an unwritable output path is reported");
+    }
     rc = run("--mode hires-multicolor -i \"" + in + "\" --preview \"" + preview + "\" --width 320", &out);
     check(rc == 1 && out.find("640") != std::string::npos, "--width 320 is refused with the reason");
     rc = run("--mode nonsense -i \"" + in + "\" -o x.iff", &out);

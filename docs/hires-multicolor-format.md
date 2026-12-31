@@ -1,8 +1,8 @@
 # Storing hires multicolor: IFF ILBM with extension chunks
 
 Status: **experiment on the branch `feature/hires-multicolor`.** The library can write and read the files
-(`write_hires_ilbm()`, `read_hires_ilbm()` in `aic/hires_ilbm.hpp`, tests in `tests/test_hires.cpp`); the
-command line tool and the GUI do not use them yet. Nothing is released, and the layout may still change
+(`write_hires_ilbm()`, `read_hires_ilbm()` in `aic/hires_ilbm.hpp`, tests in `tests/test_hires.cpp`); `convert()` and
+`renderHAM --mode hires-multicolor -o` write them, the GUI does not use them yet. Nothing is released, and the layout may still change
 (there is a version number for that). The sizes and viewer figures below were measured on the two test
 pictures of Amiga_OCS_tests.
 
@@ -182,7 +182,8 @@ hand-made ones, with and without ByteRun1, and checks that the frame comes back 
 the test, not using the library) sees the same colour in every pixel. It checks that BMHD, CMAP, CAMG, PCHG and BODY of a frame of 4-bitplane lines are
 byte for byte those of the PCHG writer, that unknown chunks are skipped, that about thirty kinds of damaged files are refused with their
 message (and that the frame handed in is left alone), that 600 files with flipped bits and every file cut off are answered without a
-crash, and that the writer refuses a frame the hardware could not show.
+crash, and that the writer refuses a frame the hardware could not show. `convert()` and the command line tool are tested too: the file they
+save reads back as the frame the preview showed (with and without sprites, ByteRun1, interlace and optimiser) and decodes to the preview PNG.
 
 ## Decisions (project owner)
 
@@ -192,7 +193,10 @@ crash, and that the writer refuses a frame the hardware could not show.
 
 ## What is next
 
-1. `-o` for `--mode hires-multicolor` (`convert()` stops refusing the mode), and for `dynamic-hires` as an option next to PCHG-only.
+1. Done: `-o` for `--mode hires-multicolor` (`convert()` writes this format). Left out on purpose: this format as an option for
+   `dynamic-hires`. Such a file would be about 5 % bigger than the PCHG-only one (162 against 154 KB on bergsee) and hold nothing
+   more; the PCHG file is what every viewer shows. It can be added if a program wants to read Dynamic HiRes pictures back, since
+   the library has no reader for PCHG files.
 2. Reading the files in the GUI (preview of what a player will show).
 3. The player itself, which is not part of this.
 4. One thing to weigh before it: after the optimiser the 3-bitplane lines add +0.002 to +0.006 SSIM and the sprites +0.002 to +0.003 to Dynamic HiRes (see

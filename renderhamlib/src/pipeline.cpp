@@ -9,6 +9,7 @@
 
 #include "aic/ham_maps.hpp"
 #include "aic/hires_encoder.hpp"
+#include "aic/hires_ilbm.hpp"
 #include "aic/ilbm_writer.hpp"
 #include "aic/importance.hpp"
 #include "aic/registry.hpp"
@@ -267,8 +268,19 @@ ConversionResult ConversionPipeline::convert(const std::string& input_path, cons
         return result;
     }
     if (options.display_mode == DisplayMode::HiresMulticolor) {
-        // There is no file format for this mode yet; what it can do is the preview (preview_png_path).
-        result.error_message = "hires multicolor cannot be saved yet, only previewed";
+        // IFF ILBM with the extension chunks of docs/hires-multicolor-format.md (no PCHG-only file can hold it).
+        HiresIlbmOptions hires_opts;
+        hires_opts.compress = options.compress;
+        std::string hires_err;
+        if (!write_hires_ilbm(pv.hires_frame, output_path, hires_opts, &hires_err, &result.pchg)) {
+            result.error_message = "failed to write '" + output_path + "': " + hires_err;
+            return result;
+        }
+        result.success = true;
+        result.mean_oklab_error = pv.mean_oklab_error;
+        result.metrics = pv.metrics;
+        result.lace = pv.lace;
+        result.hires_stats = pv.hires_stats;
         return result;
     }
     if (options.display_mode == DisplayMode::DynamicHires) {

@@ -34,8 +34,8 @@ enum class DisplayMode {
     DynamicHires,
     // More than 16 colours per line in HiRes without HAM (see hires_frame.hpp): register 0 the same
     // in every line, lines of 3 bitplanes with a reload every 32 pixels, and four attached sprites.
-    // The library can store it (write_hires_ilbm in hires_ilbm.hpp, docs/hires-multicolor-format.md),
-    // but convert() does not do so yet, so it cannot save it.
+    // convert() saves it as an IFF ILBM with extension chunks (write_hires_ilbm in hires_ilbm.hpp,
+    // docs/hires-multicolor-format.md); only a program that knows the chunks shows it as meant.
     HiresMulticolor,
 };
 

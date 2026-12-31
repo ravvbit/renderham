@@ -1,7 +1,7 @@
 # Hires modes: Dynamic HiRes and hires multicolor (experimental)
 
-Status: **experiment on the branch `feature/hires-multicolor`**. Preview only; nothing here is
-released, and the option names and data structures may still change.
+Status: **experiment on the branch `feature/hires-multicolor`**. Both modes can be previewed and saved, but there
+is no player yet; nothing here is released, and the option names and data structures may still change.
 
 ## The idea
 
@@ -29,7 +29,7 @@ a boot disk; it is only verified in emulators so far, and not on an OCS Amiga wi
 | `--mode` | What it is |
 |---|---|
 | `dynamic-hires` | Trick 1 only: 640 wide, 16 colours of its own in every line, all 16 free. Known mode, and the baseline for the other one. Can be saved (IFF ILBM with a PCHG chunk, see below). |
-| `hires-multicolor` | Trick 1 with register 0 common to all lines, plus trick 2: where it pays, a line is drawn with 3 bitplanes and one register reloaded every 32 pixels (up to 28 colours), plus trick 3: four attached sprites per band of 8 raster lines, where the playfield is worst (15 more colours). Preview only. |
+| `hires-multicolor` | Trick 1 with register 0 common to all lines, plus trick 2: where it pays, a line is drawn with 3 bitplanes and one register reloaded every 32 pixels (up to 28 colours), plus trick 3: four attached sprites per band of 8 raster lines, where the playfield is worst (15 more colours). Can be saved (IFF ILBM with extension chunks, `hires-multicolor-format.md`); only a program written for them shows it as meant. |
 
 Both use the same data (`HiresFrame`) and the same encoder (`HiresEncoderOptions::common_background`
 selects the mode). On the two test pictures of Amiga_OCS_tests (640x480, Floyd-Steinberg, renderHAM's
@@ -69,7 +69,8 @@ A band's free line costs quality too (see below). One run per picture and settin
 | Encoder level 2: 3-bitplane lines with reloads every 32 pixels, the better mode per line | done, see below |
 | Encoder level 3: sprites, `--no-sprites` to leave them out | done, see below |
 | A better optimiser: direct binary search on the blurred error over pixels, line palettes and sprite colours (`--optimize`, `--blur`) | done, see below. Modes, reloads and sprite windows are still chosen before it runs |
-| A storage format for hires multicolor (IFF ILBM with extension chunks): `write_hires_ilbm()`, `read_hires_ilbm()` | done in the library, see `hires-multicolor-format.md`; `-o` for the mode is open |
+| A storage format for hires multicolor (IFF ILBM with extension chunks): `write_hires_ilbm()`, `read_hires_ilbm()` | done, see `hires-multicolor-format.md` |
+| `-o` for `--mode hires-multicolor` (`convert()` writes that format) | done |
 | Preview in the GUI | open |
 
 ## Level 2: reloading in the middle of a line
@@ -221,10 +222,10 @@ slot does not move, a sprite window does not slide); that would be the joint sea
 
 * **No player and no disk image.** The mode needs its own display program; that is out of scope here.
 * **No animation.**
-* **No command line option or GUI to save hires multicolor yet.** `convert()` says so: reloads in the middle of a
-  line and sprites cannot be stored in an IFF ILBM with PCHG. (Dynamic HiRes can, see the next section.) The library
-  can write and read an IFF ILBM with extension chunks (`write_hires_ilbm()`, `read_hires_ilbm()`, described in
-  `hires-multicolor-format.md`); nothing calls it yet.
+* **No GUI for the hires modes.** The command line tool saves both: Dynamic HiRes as an IFF ILBM with PCHG (see the
+  next section), hires multicolor as an IFF ILBM with extension chunks (`write_hires_ilbm()`, described in
+  `hires-multicolor-format.md`), because reloads in the middle of a line and sprites do not fit into PCHG. Only
+  the second can be read back (`read_hires_ilbm()`); there is no reader for a PCHG file.
 
 ## Saving Dynamic HiRes: IFF ILBM with PCHG
 
@@ -286,6 +287,7 @@ help change keeps the palette from wandering. (A single run per picture; not a s
 renderHAM --mode dynamic-hires -i photo.jpg --fit fill --preview preview.png
 renderHAM --mode dynamic-hires -i photo.jpg --fit fill -o picture.iff
 renderHAM --mode dynamic-hires --strict-pchg -i photo.jpg --fit fill -o picture.iff
+renderHAM --mode hires-multicolor -i photo.jpg --fit fill -o picture.iff --preview preview.png
 renderHAM --mode hires-multicolor -i photo.jpg --fit fill --preview preview.png
 renderHAM --mode hires-multicolor --no-sprites -i photo.jpg --fit fill --preview preview.png
 renderHAM --mode hires-multicolor --optimize 0 -i photo.jpg --fit fill --preview preview.png
@@ -293,6 +295,8 @@ renderHAM --mode hires-multicolor --optimize 8 --blur 0.7 -i photo.jpg --fit fil
 ```
 
 For `hires-multicolor` the output line also tells how many lines were drawn with 3 bitplanes and how many pixels show a sprite.
+With `-o` the file is an IFF ILBM that any viewer opens, but it shows the colours each line starts with; only a program that
+knows the extension chunks (the tool says so) shows the picture as meant.
 
 The width is 640, the default height 480 (interlaced). The output line gives the colours per line
 (most, mean) and in the whole picture, next to the usual error figures.

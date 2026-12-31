@@ -147,10 +147,12 @@ void print_usage(const char* prog) {
         "                            wide, 16 colors of its own in every line; saved as an IFF\n"
         "                            ILBM with a PCHG chunk, see docs/hires-multicolor.md) |\n"
         "                            hires-multicolor (EXPERIMENTAL: more than 16 colors per line\n"
-        "                            in HiRes without HAM; not finished, preview only). Both hires\n"
-        "                            modes: width 640, defaults 640x480; most options of the HAM6\n"
-        "                            encoder, such as the quantizer, have no effect there. Without\n"
-        "                            -o, --preview is required\n"
+        "                            in HiRes without HAM; saved as an IFF ILBM with extension\n"
+        "                            chunks that only a program written for them can show, see\n"
+        "                            docs/hires-multicolor-format.md). Both hires modes: width 640,\n"
+        "                            defaults 640x480; most options of the HAM6 encoder, such as\n"
+        "                            the quantizer, have no effect there. Without -o, --preview is\n"
+        "                            required\n"
         "      --strict-pchg         With --mode dynamic-hires: keep the palettes within what the\n"
         "                            PCHG file format allows: at most 7 palette changes per line,\n"
         "                            and in an interlaced picture one palette for each pair of\n"
@@ -415,16 +417,11 @@ int main(int argc, char** argv) {
     }
 
     if (aic::is_hires_mode(opts.display_mode)) {
-        // Experimental. Dynamic HiRes can be saved (IFF ILBM with PCHG); hires multicolor is preview only.
+        // Experimental. Dynamic HiRes is saved as an IFF ILBM with PCHG, hires multicolor with extension chunks.
         const bool dynamic = opts.display_mode == aic::DisplayMode::DynamicHires;
         const char* mode_name = dynamic ? "dynamic-hires" : "hires-multicolor";
         if (input_path.empty() || (output_path.empty() && opts.preview_png_path.empty())) {
-            std::cerr << "error: --mode " << mode_name << " needs --input and "
-                      << (dynamic ? "--output or --preview" : "--preview (it cannot save a file yet)") << "\n";
-            return 1;
-        }
-        if (!dynamic && !output_path.empty()) {
-            std::cerr << "error: --mode hires-multicolor cannot save a file yet, use --preview instead of --output\n";
+            std::cerr << "error: --mode " << mode_name << " needs --input and --output or --preview\n";
             return 1;
         }
         if (!width_given) opts.target_width = aic::limits::kHiresWidth;
@@ -469,7 +466,11 @@ int main(int argc, char** argv) {
                   << ", mean OKLab error=" << mean_error;
         if (metrics.valid) std::cout << ", blurred error=" << metrics.blurred_error << ", SSIM=" << metrics.ssim;
         std::cout << ")\n";
-        if (!output_path.empty()) {
+        if (!output_path.empty() && !dynamic) {
+            std::cout << "the file holds extension chunks (HMCH, HMLN, ...): a program written for them shows the picture "
+                         "as meant, any other viewer shows the colors a line starts with (docs/hires-multicolor-format.md)\n";
+        }
+        if (!output_path.empty() && dynamic) {
             std::cout << "PCHG: " << pchg.total_changes << " palette changes on " << pchg.changed_lines
                       << " lines, at most " << pchg.max_changes << " on one line"
                       << (opts.strict_pchg ? " (within the limits of the specification)" : "") << "\n";

@@ -18,8 +18,9 @@ All notable changes to this project are documented here. The format follows
   without HAM. Dynamic HiRes gives every line its own 16 of the 4096 colours. Hires multicolor keeps
   register 0 common to all lines and, where it lowers the error, draws a line with 3 bitplanes and one register
   reloaded every 32 pixels, for up to 28 colours in a line, and puts four attached sprites per band of 8 raster
-  lines (15 colours, low-resolution, per field when interlaced) where the playfield is worst (preview only;
-  `--no-sprites` leaves them out).
+  lines (15 colours, low-resolution, per field when interlaced) where the playfield is worst (`--no-sprites`
+  leaves them out). Hires multicolor can be saved with `-o` as an IFF ILBM with extension chunks (see below); only a
+  program written for them shows it as meant.
   Dynamic HiRes can be saved with `-o` as an IFF ILBM with a PCHG chunk (line by line palette changes), also
   interlaced; it goes beyond the 7 changes per line that the PCHG specification advises, and the tool says
   so. `--strict-pchg` keeps to the specification instead: at most 7 palette changes per line and, interlaced,
@@ -33,7 +34,8 @@ All notable changes to this project are documented here. The format follows
   HiRes) picture, with its reloads in the middle of a line and its sprites, as an IFF ILBM with extension chunks
   (`HMCH`, `HMLN`, `HMSB`, `HMSP`): the bitplanes hold the register each pixel uses, so a viewer that does not know the
   chunks shows the picture with the colours each line starts with. The reader refuses anything the hardware could
-  not show. Not used by the command line tool yet. See `docs/hires-multicolor-format.md`.
+  not show. `convert()` and `renderHAM --mode hires-multicolor -o` use them; Dynamic HiRes stays an IFF ILBM with PCHG.
+  See `docs/hires-multicolor-format.md`.
 - **GUI**: **Integer scaling only** in the *Crop* box. The width of the crop box is then always a whole
   multiple of the target width and its height a whole multiple of the target height (for 100×50: widths 100,
   200, 300 … and heights 50, 100, 150 …), so every target pixel stands for the same block of source pixels.
