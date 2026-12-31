@@ -29,18 +29,25 @@ a boot disk; it is only verified in emulators so far, and not on an OCS Amiga wi
 | `--mode` | What it is |
 |---|---|
 | `dynamic-hires` | Trick 1 only: 640 wide, 16 colours of its own in every line, all 16 free. Known mode, and the baseline for the other one. Can be saved (IFF ILBM with a PCHG chunk, see below). |
-| `hires-multicolor` | Trick 1 with register 0 common to all lines, to be extended with tricks 2 and 3. For now it is the same as Dynamic HiRes, a little more restricted. |
+| `hires-multicolor` | Trick 1 with register 0 common to all lines, plus trick 2: where it pays, a line is drawn with 3 bitplanes and one register reloaded every 32 pixels (up to 28 colours). Trick 3 (sprites) is still to come. Preview only. |
 
 Both use the same data (`HiresFrame`) and the same encoder (`HiresEncoderOptions::common_background`
 selects the mode). On the two test pictures of Amiga_OCS_tests (640x480, Floyd-Steinberg, renderHAM's
 own quality figures; smaller error is better, larger SSIM is better):
 
-| picture | mode | mean error | blurred error | SSIM |
-|---|---|---|---|---|
-| bergsee | hires-multicolor | 0.0310 | 0.00810 | 0.836 |
-| bergsee | dynamic-hires | 0.0307 | 0.00806 | 0.841 |
-| coupe | hires-multicolor | 0.0305 | 0.00942 | 0.706 |
-| coupe | dynamic-hires | 0.0278 | 0.00799 | 0.740 |
+| picture | mode | 3-bitplane lines | most / mean colours per line | mean error | blurred error | SSIM |
+|---|---|---|---|---|---|---|
+| bergsee | dynamic-hires | – | 16 / 15.8 | 0.0307 | 0.00806 | 0.841 |
+| bergsee | hires-multicolor, 16-colour lines only (step 1) | 0 | 16 / 15.7 | 0.0310 | 0.00810 | 0.836 |
+| bergsee | hires-multicolor (step 2) | 206 of 480 | 28 / 19.3 | 0.0299 | 0.00698 | 0.845 |
+| coupe | dynamic-hires | – | 16 / 10.7 | 0.0278 | 0.00799 | 0.740 |
+| coupe | hires-multicolor, 16-colour lines only (step 1) | 0 | 16 / 10.5 | 0.0305 | 0.00942 | 0.706 |
+| coupe | hires-multicolor (step 2) | 240 of 480 | 26 / 13.8 | 0.0268 | 0.00760 | 0.739 |
+
+The 3-bitplane lines help, but not as much as in Amiga_OCS_tests, whose own converter reaches a blurred error
+of 0.0052 on bergsee and 0.0061 on coupe (SSIM 0.896 and 0.757) when measured the same way. The
+reference optimises the pixels, the line palettes and the reloads together; this encoder chooses them one
+after the other, line by line. Sprites and a joint search are the next steps.
 
 ## What this branch does
 
@@ -51,10 +58,43 @@ own quality figures; smaller error is better, larger SSIM is better):
 | `--mode dynamic-hires` and `--mode hires-multicolor` in the command line tool, `DisplayMode::DynamicHires` and `HiresMulticolor` in the library | done |
 | Save Dynamic HiRes as IFF ILBM + PCHG (`write_hires_pchg_ilbm`, `-o`) | done |
 | `--strict-pchg`: palettes within PCHG's limits (at most 7 changes per line; interlaced: one palette per pair of lines) | done |
-| Encoder level 2: 3-bitplane lines with reloads every 32 pixels, the better mode per line | open |
+| Encoder level 2: 3-bitplane lines with reloads every 32 pixels, the better mode per line | done, see below |
 | Encoder level 3: sprites | open |
 | A better optimiser (Amiga_OCS_tests uses a joint search over pixels, line palettes and sprites) | open |
 | Preview in the GUI | open |
+
+## Level 2: reloading in the middle of a line
+
+A line of 3 bitplanes names only 8 registers, so the other 8 are free for the copper. The copper
+reloads **one register every 32 pixels** (one slot). What the model in `hires_frame.hpp` knows
+(from Amiga_OCS_tests, PAL):
+
+* A line holds 7 starting colours (registers 1..7) plus register 0, and each slot b = 1..19 (20 on some
+  lines) may load a new colour into one of the registers 1..7. Up to 28 different colours per line.
+  Register 0 is never reloaded (it is the common background).
+* The slots start at pixel 32b-2 on some lines and 32b-18 on the others, because a PAL line is 227 colour
+  clocks long, not a multiple of the slot width. Which it is follows the raster line: they alternate from
+  line to line; in an interlaced picture every second *raster* line, which is every pair of image lines. The
+  encoder knows this (`slot_offset` 2 or 18), also for `--lace`.
+* On the AGA chipset a new colour is shown one pixel late. So the first pixel of a slot never uses the
+  register that is reloaded at that slot (the same rule as in the reference's `sicher.py`). The
+  encoder keeps to it, so a frame is right on both chipsets.
+* Every pixel must have a colour that some register holds at that moment. `hires_frame_problems()` checks
+  all of this, and the encoder's output is checked by the tests for it.
+
+How the encoder uses it: for each line it plans both ways, 16 colours (as in level 1) and the 3-bitplane way
+(7 starting colours from the first slots, then for every slot the one reload, among a few candidate colours
+found with k-means over the next three slots, that lowers the error the most; a reload must save more than 2 % of
+the line's error to be worth it). The line takes the mode with the lower error (`planes3_margin`, 1.0).
+The reference converter uses 0.9. On the two test pictures 0.9 was worse than 1.0 on both, and 1.1 was
+better on coupe (SSIM 0.749) but not on bergsee (0.844), so 1.0 stays the default; this is a single run
+on two pictures, not a tuning for all.
+Then it is dithered with the usual ditherers, slot by slot. Dynamic HiRes never uses it.
+
+**Not modelled yet:** how much copper time a line needs. A 3-bitplane line spends its copper moves on the
+reloads and the switch of BPLCON0, a 16-colour line on its 16 colour writes; the real programs have
+a budget per line (and the reference also leaves lines free for the sprites' colours). Until the player
+exists, nothing here claims that every line fits. It is the first thing to check when a display program is written.
 
 ## What it does not do (decided)
 
@@ -125,6 +165,8 @@ renderHAM --mode dynamic-hires -i photo.jpg --fit fill -o picture.iff
 renderHAM --mode dynamic-hires --strict-pchg -i photo.jpg --fit fill -o picture.iff
 renderHAM --mode hires-multicolor -i photo.jpg --fit fill --preview preview.png
 ```
+
+For `hires-multicolor` the output line also tells how many lines were drawn with 3 bitplanes.
 
 The width is 640, the default height 480 (interlaced). The output line gives the colours per line
 (most, mean) and in the whole picture, next to the usual error figures.

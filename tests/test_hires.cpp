@@ -12,6 +12,9 @@
 //  * a picture that needs more than 16 colours in total is shown with more than 16 in the picture,
 //    which is the point of the mode (per line palettes);
 //  * Dynamic HiRes (register 0 free) is no worse than the multicolor encoder on the same picture;
+//  * hires multicolor may use 3-bitplane lines with a register reloaded every 32 pixels: every frame
+//    it makes passes hires_frame_problems() (what the hardware could not do), a picture of 20 colour
+//    bars shows more than 16 colours in a line, and the slot offsets follow the raster line;
 //  * Dynamic HiRes is saved as an IFF ILBM with a PCHG chunk, and a parser written here from the
 //    specification (not from the writer) reads back exactly the picture that was encoded, with
 //    and without ByteRun1 and with and without interlace;
@@ -72,6 +75,30 @@ HiresFrame encode(const Image& img, const char* ditherer = "floyd-steinberg",
     HiresEncoderOptions o;
     o.progress = std::move(progress);
     o.common_background = common_background;
+    return HiresEncoder(*diffuser, o).encode(img);
+}
+
+// 20 bars of 32 pixels, each a different colour of the 12-bit palette: more than the 16 colours a
+// line can have, but never more than 2 bars in a 32-pixel slot.
+Image bars_picture(int width, int height) {
+    Image img(width, height);
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x) {
+            const int k = (x / 32) % 20;
+            // k and k + 16 must differ, or the picture would have only 16 colours
+            const AmigaColor c{static_cast<uint8_t>(k % 16), static_cast<uint8_t>((k / 16) * 8 + 3),
+                               static_cast<uint8_t>((k * 5 + 1) % 16)};
+            img.at(x, y) = c.to_srgb();
+        }
+    return img;
+}
+
+HiresFrame encode_planes3(const Image& img, bool lace = false, const char* ditherer = "floyd-steinberg") {
+    auto diffuser = Registry<IErrorDiffuser>::instance().create(ditherer);
+    HiresEncoderOptions o;
+    o.common_background = true;
+    o.allow_planes3 = true;
+    o.lace = lace;
     return HiresEncoder(*diffuser, o).encode(img);
 }
 
@@ -507,6 +534,129 @@ void test_strict_pchg() {
     }
 }
 
+// A hand-built Planes3 line: the register state is tracked by hires_frame_problems().
+HiresFrame planes3_frame(int slot_offset) {
+    HiresFrame f;
+    f.width = 640;
+    f.height = 1;
+    f.common_background = true;
+    f.background = AmigaColor{1, 2, 3};
+    f.lines.resize(1);
+    f.pixels.assign(640, 1);
+    HiresLine& line = f.lines[0];
+    line.mode = HiresLineMode::Planes3;
+    line.slot_offset = slot_offset;
+    for (int i = 0; i < 28; ++i) line.colors[static_cast<size_t>(i)] = AmigaColor{static_cast<uint8_t>(i % 16), 0, 0};
+    line.colors[0] = f.background;
+    return f;
+}
+
+bool has_problem(const HiresFrame& f, const std::string& text) {
+    for (const std::string& p : hires_frame_problems(f))
+        if (p.find(text) != std::string::npos) return true;
+    return false;
+}
+
+void test_planes3_validator() {
+    std::printf("3-bitplane lines: what the hardware can show\n");
+    HiresFrame f = planes3_frame(18);
+    check(hires_frame_problems(f).empty(), "a plain 3-bitplane line is fine");
+    check(planes3_slot_of(13, 18) == 0 && planes3_slot_of(14, 18) == 1 && planes3_slot_start(1, 18) == 14 &&
+              planes3_slot_start(20, 18) == 622 && planes3_slot_start(19, 2) == 606,
+          "slot geometry: slot 1 starts at pixel 14 (offset 18), slot 20 at 622, slot 19 at 606 (offset 2)");
+
+    f.lines[0].reload[1] = 3;  // slot 1 rewrites register 3 with value 8
+    check(hires_frame_problems(f).empty(), "a reload on its own is fine");
+    f.pixels[20] = 8;
+    check(hires_frame_problems(f).empty(), "a pixel after the reload may use the new value");
+    f.pixels[20] = 3;
+    check(has_problem(f, "no register holds"), "the old value of a reloaded register is gone");
+    f.pixels[20] = 9;
+    check(has_problem(f, "no register holds"), "a value of a later slot is not there yet");
+    f.pixels[20] = 1;
+    f.pixels[14] = 8;
+    check(has_problem(f, "reloaded at this pixel"), "the first pixel of a slot may not use the register that is reloaded");
+    f.pixels[14] = 4;
+    check(hires_frame_problems(f).empty(), "but it may use another register");
+    f.pixels[5] = 8;
+    check(has_problem(f, "no register holds"), "a new value is not there before its slot starts");
+    f.pixels[5] = 1;
+
+    f.lines[0].reload[1] = 8;
+    check(has_problem(f, "reloads register 8"), "only registers 1..7 can be reloaded");
+    f.lines[0].reload[1] = 0;
+    f.lines[0].reload[20] = 2;
+    HiresFrame g = planes3_frame(2);
+    g.lines[0].reload[20] = 2;
+    check(hires_frame_problems(f).empty() && has_problem(g, "does not exist"), "slot 20 exists with offset 18 but not with offset 2");
+    g.lines[0].reload[20] = 0;
+    g.lines[0].reload[19] = 2;
+    check(hires_frame_problems(g).empty(), "slot 19 exists with offset 2");
+    g.lines[0].slot_offset = 5;
+    check(has_problem(g, "slot offset"), "the slot offset must be 2 or 18");
+    g = planes3_frame(18);
+    g.lines[0].colors[0] = AmigaColor{9, 9, 9};
+    check(has_problem(g, "background"), "register 0 must be the background colour");
+
+    HiresFrame h;
+    h.width = 4; h.height = 1; h.lines.resize(1); h.pixels.assign(4, 0);
+    h.pixels[2] = 16;
+    check(has_problem(h, "names register 16"), "a 4-bitplane line cannot name register 16");
+}
+
+void test_planes3_encoder() {
+    std::printf("hires multicolor: 3-bitplane lines\n");
+    const Image bars = bars_picture(640, 64);
+    const HiresFrame f = encode_planes3(bars);
+    const std::vector<std::string> problems = hires_frame_problems(f);
+    check(problems.empty(), "the frame is one the hardware could show" + std::string(problems.empty() ? "" : ": " + problems[0]));
+    const HiresStats s = hires_stats(f);
+    check(s.planes3_lines > 48, "most lines of the bar picture are 3-bitplane lines (" + std::to_string(s.planes3_lines) + " of 64)");
+    check(s.max_colors_per_line > 16 && s.max_colors_per_line <= 28, "a line shows more than 16 colours (" + std::to_string(s.max_colors_per_line) + ", at most 28)");
+    const double e3 = mean_error(bars, f), e4 = mean_error(bars, encode(bars));
+    check(e3 < e4 * 0.7, "and the picture is much closer to the original than with 16 colours (" + std::to_string(e3) + " against " + std::to_string(e4) + ")");
+
+    // slot offsets follow the raster line: lines alternate 2/18, in pairs when interlaced
+    bool plain_ok = true, lace_ok = true;
+    const HiresFrame fl = encode_planes3(bars, /*lace=*/true);
+    for (int y = 0; y < f.height; ++y) {
+        if (f.lines[static_cast<size_t>(y)].mode == HiresLineMode::Planes3 && f.lines[static_cast<size_t>(y)].slot_offset != (y % 2 == 0 ? 2 : 18)) plain_ok = false;
+        if (fl.lines[static_cast<size_t>(y)].mode == HiresLineMode::Planes3 && fl.lines[static_cast<size_t>(y)].slot_offset != ((y / 2) % 2 == 0 ? 2 : 18)) lace_ok = false;
+    }
+    check(plain_ok, "without interlace the offset alternates from line to line");
+    check(lace_ok && hires_frame_problems(fl).empty(), "with interlace it alternates every second line, and the frame is fine");
+    check(encode_planes3(bars).pixels == f.pixels, "deterministic");
+
+    // other pictures: whatever the mix of lines, the frame must be valid
+    for (const Image& img : {banded_picture(640, 48), flat_picture(640, 16, RGBf{0.4f, 0.5f, 0.6f})}) {
+        const HiresFrame g = encode_planes3(img);
+        check(hires_frame_problems(g).empty(), "another picture gives a valid frame, too");
+        check(hires_stats(g).max_colors_per_line <= 28, "never more than 28 colours in a line");
+    }
+    check(hires_stats(encode_planes3(flat_picture(640, 16, RGBf{0.4f, 0.5f, 0.6f}))).planes3_lines == 0, "a flat picture needs no 3-bitplane lines");
+
+    // Dynamic HiRes never produces them, also not for the bar picture
+    check(hires_stats(encode(bars, "floyd-steinberg", nullptr, false)).planes3_lines == 0, "Dynamic HiRes makes no 3-bitplane lines");
+
+    // such a frame cannot be saved as PCHG
+    const std::string path = std::string(RENDERHAM_TMPDIR) + "/planes3.iff";
+    std::filesystem::remove(path);
+    std::string err;
+    check(!write_hires_pchg_ilbm(f, path, {}, &err) && !std::filesystem::exists(path), "a frame with 3-bitplane lines is not written as PCHG");
+
+    // through the pipeline
+    ConversionPipeline pipeline;
+    ConversionOptions o;
+    o.display_mode = DisplayMode::HiresMulticolor;
+    o.target_width = 640;
+    o.target_height = 64;
+    o.fit_mode = FitMode::Stretch;
+    const PreviewResult pv = pipeline.preview_source(bars, o);
+    check(pv.success && pv.hires_stats.planes3_lines > 0 && hires_frame_problems(pv.hires_frame).empty(), "the pipeline preview uses them too, and the frame is valid");
+    o.display_mode = DisplayMode::DynamicHires;
+    check(pipeline.preview_source(bars, o).hires_stats.planes3_lines == 0, "the Dynamic HiRes preview does not");
+}
+
 void test_flat_and_cancel() {
     std::printf("flat picture, ditherers, cancel\n");
     const RGBf c{0.8f, 0.3f, 0.5f};
@@ -547,7 +697,8 @@ void test_pipeline() {
     check(pv.success, "preview succeeds at width 640");
     check(pv.decoded.width() == 640 && pv.decoded.height() == 64, "decoded size");
     check(pv.hires_frame.lines.size() == 64 && pv.frame.pixel_codes.empty(), "a HiresFrame, no HAM6 frame");
-    check(pv.hires_stats.max_colors_per_line <= 16 && pv.hires_stats.colors_in_picture > 16, "statistics are filled in");
+    check(pv.hires_stats.max_colors_per_line > 0 && pv.hires_stats.max_colors_per_line <= 28 && pv.hires_stats.colors_in_picture > 16,
+          "statistics are filled in");
     check(pv.mean_oklab_error > 0.0 && pv.mean_oklab_error < 0.06, "mean error reported");
 
     ConversionOptions bad = o;
@@ -703,6 +854,8 @@ int main() {
     test_dynamic_hires();
     test_pchg_file();
     test_strict_pchg();
+    test_planes3_validator();
+    test_planes3_encoder();
     test_flat_and_cancel();
     test_pipeline();
     test_cli();

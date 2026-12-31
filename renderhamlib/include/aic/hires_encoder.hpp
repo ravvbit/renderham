@@ -35,6 +35,16 @@ struct HiresEncoderOptions {
     bool common_background = true;
     // Lines on each side of a line whose pixels also shape its palette (0 = the line alone).
     int window_radius = 3;
+    // Hires multicolor level 2: besides the 16-colour lines, offer lines of 3 bitplanes with
+    // one register reloaded in every 32-pixel slot (hires_frame.hpp, up to 28 colours in a line) and
+    // use them where they lower the error clearly. Needs common_background and line_group 1.
+    bool allow_planes3 = false;
+    // A 3-bitplane line is used if its error is below this fraction of the 16-colour line's
+    // (the reference project uses 0.9 to save copper time; here 1.0 gave the better pictures).
+    float planes3_margin = 1.0f;
+    // The picture is interlaced: the copper of a PAL line is half a slot out of step on every other
+    // *raster* line, and an interlaced picture has two image lines per raster line.
+    bool lace = false;
     // At most this many registers may change their colour from one palette to the next (0 = no
     // limit). The registers that gain the most are the ones that change. 7 is what the PCHG
     // specification allows.

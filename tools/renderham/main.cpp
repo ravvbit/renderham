@@ -449,6 +449,9 @@ int main(int argc, char** argv) {
                   << ", EXPERIMENTAL, " << opts.target_width << "x" << opts.target_height
                   << ", dither=" << opts.ditherer_name << ", colors per line: max " << stats.max_colors_per_line
                   << ", mean " << stats.mean_colors_per_line << ", in the picture: " << stats.colors_in_picture
+                  << (opts.display_mode == aic::DisplayMode::HiresMulticolor
+                          ? ", 3-bitplane lines: " + std::to_string(stats.planes3_lines)
+                          : std::string())
                   << ", mean OKLab error=" << mean_error;
         if (metrics.valid) std::cout << ", blurred error=" << metrics.blurred_error << ", SSIM=" << metrics.ssim;
         std::cout << ")\n";

@@ -15,8 +15,9 @@ All notable changes to this project are documented here. The format follows
 
 - **EXPERIMENTAL**: `--mode dynamic-hires` and `--mode hires-multicolor` in the command line tool (and
   `DisplayMode::DynamicHires` and `HiresMulticolor` in the library), for HiRes (640 wide) on an OCS Amiga
-  without HAM. Dynamic HiRes gives every line its own 16 of the 4096 colours. Hires multicolor will show
-  more than 16 colours per line; so far it is the same with register 0 common to all lines (preview only).
+  without HAM. Dynamic HiRes gives every line its own 16 of the 4096 colours. Hires multicolor keeps
+  register 0 common to all lines and, where it lowers the error, draws a line with 3 bitplanes and one register
+  reloaded every 32 pixels, for up to 28 colours in a line (preview only; sprites are still to come).
   Dynamic HiRes can be saved with `-o` as an IFF ILBM with a PCHG chunk (line by line palette changes), also
   interlaced; it goes beyond the 7 changes per line that the PCHG specification advises, and the tool says
   so. `--strict-pchg` keeps to the specification instead: at most 7 palette changes per line and, interlaced,
