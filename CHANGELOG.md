@@ -44,7 +44,14 @@ All notable changes to this project are documented here. The format follows
   interlace" becomes "Simulate pixel shape", the status line gives the colours per line and, after a save, the
   PCHG figures and warnings. The first hires multicolor save in a session shows a notice about the extension chunks.
   "Save current settings" remembers the mode. No animation in these modes. Opening a saved hires file in the GUI
-  is not possible yet. See `docs/hires-gui.md`.
+  is described under the next item. See `docs/hires-gui.md`.
+- **EXPERIMENTAL**: reading saved hires files. `read_hires_pchg_ilbm()` / `parse_hires_pchg_ilbm()` read a Dynamic HiRes
+  file (IFF ILBM, 4 bitplanes, HiRes, with or without PCHG; uncompressed 12-bit PCHG, which is what the writer makes;
+  Huffman and 32-bit PCHG are refused with a message), and `read_hires_file()` / `parse_hires_file()` read either kind,
+  telling them apart by the `HMCH` chunk. **GUI**: opening an IFF picture (Open dialog, drag and drop, command line)
+  shows it in the preview pane as a player would, instead of converting it; the source picture and the settings stay.
+  HAM6 files are refused with a message. Also fixed: the frames of an animation preview kept the title and pixel
+  shape of a hires result shown before.
 - **GUI**: **Integer scaling only** in the *Crop* box. The width of the crop box is then always a whole
   multiple of the target width and its height a whole multiple of the target height (for 100×50: widths 100,
   200, 300 … and heights 50, 100, 150 …), so every target pixel stands for the same block of source pixels.

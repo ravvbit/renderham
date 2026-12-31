@@ -155,6 +155,11 @@ private:
     // controls: the preview title, "HAM map" / "Structure map", "Simulate interlace" / "Simulate pixel
     // shape". Called when the mode or the picture on display changes.
     void UpdateModeUi();
+    // A file the hires modes saved (Dynamic HiRes or hires multicolor), shown in the preview pane as a player shows it.
+    // Opening or dropping an IFF picture comes here (LoadImage); the source picture and the controls are left alone.
+    void ViewIff(const wxString& path);
+    // A frame of an animation preview takes the place of whatever the preview pane showed (HAM6, a hires result, a file).
+    void ShowAnimationFrame(aic::PreviewResult frame);
     // The status line for a finished conversion (both kinds) and the text after a save.
     wxString PreviewStatusText(const aic::PreviewResult& result, aic::DisplayMode mode) const;
     // `details` (if given) gets what does not fit the status line, for its tooltip.
@@ -166,6 +171,7 @@ private:
     std::optional<aic::Image> source_image_;
     std::optional<aic::PreviewResult> last_preview_;
     aic::DisplayMode preview_display_mode_ = aic::DisplayMode::Ham6;  // the mode of last_preview_
+    wxString viewed_file_;  // not empty: the preview pane shows this IFF file (ViewIff), not a conversion
     bool hires_save_notice_shown_ = false;  // the one-time note after saving hires multicolor (per session)
     wxStaticText* preview_title_ = nullptr;
     wxChoice* mode_choice_ = nullptr;  // in the toolbar: HAM6 / Dynamic HiRes / Hires multicolor

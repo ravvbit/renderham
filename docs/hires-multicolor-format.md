@@ -195,9 +195,9 @@ save reads back as the frame the preview showed (with and without sprites, ByteR
 
 1. Done: `-o` for `--mode hires-multicolor` (`convert()` writes this format). Left out on purpose: this format as an option for
    `dynamic-hires`. Such a file would be about 5 % bigger than the PCHG-only one (162 against 154 KB on bergsee) and hold nothing
-   more; the PCHG file is what every viewer shows. It can be added if a program wants to read Dynamic HiRes pictures back, since
-   the library has no reader for PCHG files.
-2. Reading the files in the GUI (preview of what a player will show).
+   more; the PCHG file is what every viewer shows. (The library now has a reader for PCHG files too, `read_hires_pchg_ilbm()`,
+   so a program can read either kind back with `read_hires_file()`.)
+2. Done: reading the files in the GUI (opening one shows what a player will show; `docs/hires-gui.md`).
 3. The player itself, which is not part of this.
 4. One thing to weigh before it: after the optimiser the 3-bitplane lines add +0.002 to +0.006 SSIM and the sprites +0.002 to +0.003 to Dynamic HiRes (see
    `hires-multicolor.md`), and Dynamic HiRes can be stored today. The player is what shows whether the extra colours are worth it on a real Amiga.

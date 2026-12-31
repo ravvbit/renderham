@@ -55,7 +55,11 @@ wxString ImageFileWildcard() {
     wxString shown, patterns;
     for (const aic::ImageFormat& format : aic::supported_image_formats())
         AppendExtensions(format.extensions, &shown, &patterns);
-    return Filter(_("Images"), shown, patterns) + "|" + AllFilesFilter();
+    // The IFF pictures the hires modes save are not sources to convert but pictures to look at (MainFrame::ViewIff).
+    wxString iff_shown, iff_patterns;
+    AppendExtensions({"iff", "ilbm"}, &iff_shown, &iff_patterns);
+    return Filter(_("Images"), shown, patterns) + "|" + Filter(_("Amiga IFF pictures (shown, not converted)"), iff_shown, iff_patterns) +
+           "|" + AllFilesFilter();
 }
 
 wxString PaletteFormatName(aic::PaletteFileFormat format) {

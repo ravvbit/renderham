@@ -71,7 +71,7 @@ A band's free line costs quality too (see below). One run per picture and settin
 | A better optimiser: direct binary search on the blurred error over pixels, line palettes and sprite colours (`--optimize`, `--blur`) | done, see below. Modes, reloads and sprite windows are still chosen before it runs |
 | A storage format for hires multicolor (IFF ILBM with extension chunks): `write_hires_ilbm()`, `read_hires_ilbm()` | done, see `hires-multicolor-format.md` |
 | `-o` for `--mode hires-multicolor` (`convert()` writes that format) | done |
-| Conversion, preview, structure map and saving in the GUI (`docs/hires-gui.md`) | done. Opening a saved file ("View IFF") is open |
+| Conversion, preview, structure map and saving in the GUI (`docs/hires-gui.md`) | done, including opening a saved Dynamic HiRes or hires multicolor file (`read_hires_file()`) |
 
 ## Level 2: reloading in the middle of a line
 
@@ -222,11 +222,12 @@ slot does not move, a sprite window does not slide); that would be the joint sea
 
 * **No player and no disk image.** The mode needs its own display program; that is out of scope here.
 * **No animation.**
-* **The GUI does not open saved hires files yet.** The command line tool and the GUI save both: Dynamic HiRes as an
+* **The image loader cannot read IFF.** The command line tool and the GUI save both modes: Dynamic HiRes as an
   IFF ILBM with PCHG (see the next section), hires multicolor as an IFF ILBM with extension chunks
   (`write_hires_ilbm()`, described in `hires-multicolor-format.md`), because reloads in the middle of a line and
-  sprites do not fit into PCHG. Only the second can be read back (`read_hires_ilbm()`); there is no reader for a
-  PCHG file, and the image loader cannot read IFF at all.
+  sprites do not fit into PCHG. The library reads both back (`read_hires_ilbm()`, `read_hires_pchg_ilbm()`, and
+  `read_hires_file()`, which tells them apart by the `HMCH` chunk), and the GUI shows such a file when it is
+  opened; but it cannot be used as a source picture, and HAM6 files cannot be read at all.
 
 ## Saving Dynamic HiRes: IFF ILBM with PCHG
 

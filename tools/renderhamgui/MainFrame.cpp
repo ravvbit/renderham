@@ -12,6 +12,7 @@
 #include <wx/display.h>
 #include <wx/settings.h>
 #include <wx/dnd.h>
+#include <wx/file.h>
 #include <wx/filefn.h>
 #include <wx/filename.h>
 #include <wx/intl.h>
@@ -26,6 +27,7 @@
 
 #include "SettingsDialog.hpp"
 #include "aic/ham_maps.hpp"
+#include "aic/hires_ilbm.hpp"
 #include "AboutDialog.hpp"
 
 namespace {
@@ -207,7 +209,7 @@ void MainFrame::Init() {
     // Toolbar row.
     auto* toolbar_row = new wxBoxSizer(wxHORIZONTAL);
     auto* open_btn = new wxButton(this, ID_OPEN_BTN, _("Open..."));
-    open_btn->SetToolTip(_("Open an image (Ctrl+O)"));
+    open_btn->SetToolTip(_("Open an image (Ctrl+O), or a picture saved in a hires mode (an IFF file) to look at it"));
     recent_btn_ = new wxButton(this, ID_RECENT_BTN, _("Recent"));
     recent_btn_->SetToolTip(_("Open one of the images opened before (Ctrl+Shift+O)"));
     // Ellipsized in the middle (the end of a file name matters: its extension), so a long name never
@@ -638,6 +640,7 @@ void MainFrame::ApplySourceTransform(const aic::ImageTransform& delta, const wxS
 
     // The preview shows the old orientation; clear it like a new image would.
     last_preview_.reset();
+    viewed_file_.clear();
     preview_mapping_.reset();
     preview_view_->SetImage(wxImage());
     source_view_->SetImage(ToWxImage(*source_image_));
@@ -648,7 +651,23 @@ void MainFrame::ApplySourceTransform(const aic::ImageTransform& delta, const wxS
     ScheduleAutoPreview(kAutoPreviewAfterLoadMs);
 }
 
+namespace {
+
+// "FORM", a size, "ILBM": an Amiga IFF picture. (Decided by the content, not by the name.)
+bool LooksLikeIlbm(const wxString& path) {
+    wxFile file(path);
+    unsigned char head[12];
+    if (!file.IsOpened() || static_cast<size_t>(file.Read(head, sizeof head)) != sizeof head) return false;
+    return std::memcmp(head, "FORM", 4) == 0 && std::memcmp(head + 8, "ILBM", 4) == 0;
+}
+
+}  // namespace
+
 void MainFrame::LoadImage(const wxString& path) {
+    if (LooksLikeIlbm(path)) {  // what the hires modes save: shown, not converted
+        ViewIff(path);
+        return;
+    }
     if (!PrepareForSourceChange()) return;
     std::string err;
     aic::LoadOptions load_opts;
@@ -667,6 +686,7 @@ void MainFrame::LoadImage(const wxString& path) {
     source_transform_ = aic::ImageTransform{};  // a newly opened picture starts upright
     for (wxButton* b : transform_buttons_) b->Enable(true);
     last_preview_.reset();
+    viewed_file_.clear();
     preview_mapping_.reset();
     UpdateModeUi();
     UpdateInputLabel();
@@ -677,6 +697,64 @@ void MainFrame::LoadImage(const wxString& path) {
     SetStatus(wxString::Format(_("Source: %dx%d"), source_image_->width(), source_image_->height()));
     Layout();
     ScheduleAutoPreview(kAutoPreviewAfterLoadMs);
+}
+
+void MainFrame::ViewIff(const wxString& path) {
+    if (!PrepareForSourceChange()) return;  // a conversion that is running would replace the file a moment later
+    aic::HiresFrame frame;
+    aic::HiresFileKind kind = aic::HiresFileKind::DynamicHires;
+    std::string err;
+    if (!aic::read_hires_file(ToUtf8(path), &frame, &kind, &err)) {
+        wxMessageBox(wxString::Format(_("Cannot show this file: %s"), FromUtf8(err)), _("Error"), wxOK | wxICON_ERROR,
+                     this);
+        return;
+    }
+    aic::PreviewResult shown;
+    shown.success = true;
+    shown.hires_stats = aic::hires_stats(frame);
+    shown.decoded = aic::decode_hires(frame);
+    shown.lace = frame.lace;
+    shown.hires_frame = std::move(frame);  // no canvas: "Error map" and "Original" show the plain picture
+    last_preview_ = std::move(shown);
+    preview_display_mode_ = kind == aic::HiresFileKind::Multicolor ? aic::DisplayMode::HiresMulticolor
+                                                                   : aic::DisplayMode::DynamicHires;
+    viewed_file_ = path;
+    preview_mapping_.reset();  // nothing ties the file to the source picture: no linked zoom and pan
+    UpdateModeUi();
+    UpdatePreviewDisplay();
+
+    // The figures of the file itself, the ones that matter for its kind first (the line is cut off at the window's width).
+    const aic::HiresFrame& f = last_preview_->hires_frame;
+    const aic::HiresStats& st = last_preview_->hires_stats;
+    wxString text = wxString::Format(_("File: %s  %dx%d  LACE=%s"), wxFileName(path).GetFullName(), f.width, f.height,
+                                     f.lace ? _("on") : _("off"));
+    if (kind == aic::HiresFileKind::Multicolor) {
+        text += wxString::Format(_("  colors per line: max %d, mean %.1f"), st.max_colors_per_line, st.mean_colors_per_line);
+        text += wxString::Format(_("  3-bitplane lines: %d  sprite pixels: %d"), st.planes3_lines, st.sprite_pixels);
+    } else {
+        // How far the palette changes of a Dynamic HiRes file go (the palette of line 0 is in the file's CMAP: not a change).
+        int changed_lines = 0, total = 0, most = 0;
+        for (size_t y = 1; y < f.lines.size(); ++y) {
+            int n = 0;
+            for (size_t r = 0; r < 16; ++r)
+                if (!(f.lines[y].colors[r] == f.lines[y - 1].colors[r])) ++n;
+            if (n) ++changed_lines;
+            total += n;
+            most = std::max(most, n);
+        }
+        text += wxString::Format(_("  palette changes: %d on %d lines, at most %d on one line"), total, changed_lines, most);
+    }
+    SetStatus(text, path + "\n" + text);
+}
+
+void MainFrame::ShowAnimationFrame(aic::PreviewResult frame) {
+    const bool was_other = preview_display_mode_ != aic::DisplayMode::Ham6 || !viewed_file_.empty();
+    last_preview_ = std::move(frame);
+    preview_display_mode_ = aic::DisplayMode::Ham6;  // the frames of an animation are HAM6, whatever was shown before
+    viewed_file_.clear();
+    preview_mapping_.reset();
+    if (was_other) UpdateModeUi();
+    UpdatePreviewDisplay();
 }
 
 void MainFrame::OnOpen(wxCommandEvent&) {
@@ -908,9 +986,7 @@ void MainFrame::RunAnimationExport(const wxString& base_path) {
                     const int count = st->delivered;
                     ctx.post([this, st, shown, count, n] {
                         st->display_pending = false;
-                        last_preview_ = std::move(*shown);
-                        preview_mapping_.reset();  // each frame has its own crop box: no fixed mapping
-                        UpdatePreviewDisplay();
+                        ShowAnimationFrame(std::move(*shown));  // each frame has its own crop box: no fixed mapping
                         SetStatus(wxString::Format(_("Generating animation: frame %d/%d..."), count,
                                                     static_cast<int>(n)));
                     });
@@ -1070,9 +1146,7 @@ void MainFrame::StartAnimationPreview() {
             preview_direction_ = 1;
             preview_playing_ = true;
             params_->SetPreviewPlaying(true);
-            last_preview_ = preview_frames_[0];
-            preview_mapping_.reset();
-            UpdatePreviewDisplay();
+            ShowAnimationFrame(preview_frames_[0]);
             // The tick follows the Playback speed setting - the same one an exported
             // Anim-File gets - so the preview is as fast as the result will be. There is
             // no per-tick pipeline work to keep up with: every frame was already fully
@@ -1131,9 +1205,7 @@ void MainFrame::OnPreviewTimer(wxTimerEvent&) {
         }
     }
 
-    last_preview_ = preview_frames_[preview_frame_index_];
-    preview_mapping_.reset();
-    UpdatePreviewDisplay();
+    ShowAnimationFrame(preview_frames_[preview_frame_index_]);
 }
 
 void MainFrame::OnSaveAs(wxCommandEvent&) {
@@ -1380,6 +1452,7 @@ void MainFrame::RunConversion() {
             handling_result_ = true;
             last_preview_ = std::move(*result);
             preview_display_mode_ = mode;
+            viewed_file_.clear();  // the conversion takes the place of a file that was shown
             // Only HAM6 has one palette for the picture; the hires modes have one for every line.
             if (!aic::is_hires_mode(mode)) params_->NotifyPaletteGenerated(last_preview_->frame.palette);
             handling_result_ = false;
@@ -1686,15 +1759,23 @@ void MainFrame::UpdateModeUi() {
     // map" before the next conversion; with no picture, the controls do.
     const aic::DisplayMode mode = last_preview_ ? preview_display_mode_ : params_->GetMode();
     const bool hires = aic::is_hires_mode(mode);
+    const bool file = last_preview_ && !viewed_file_.empty();
     if (preview_title_) {
         // The header has room for about 20 characters; the tooltip has the whole name.
-        preview_title_->SetLabel(mode == aic::DisplayMode::DynamicHires      ? _("Dynamic HiRes preview")
-                                 : mode == aic::DisplayMode::HiresMulticolor ? _("Multicolor preview")
-                                                                             : _("Amiga Preview (HAM6)"));
-        preview_title_->SetToolTip(mode == aic::DisplayMode::DynamicHires      ? _("Amiga Preview (Dynamic HiRes)")
-                                   : mode == aic::DisplayMode::HiresMulticolor ? _("Amiga Preview (Hires multicolor)")
-                                                                               : _("Amiga Preview (HAM6)"));
+        if (file) {
+            preview_title_->SetLabel(mode == aic::DisplayMode::DynamicHires ? _("Dynamic HiRes file") : _("Multicolor file"));
+            preview_title_->SetToolTip(viewed_file_);
+        } else {
+            preview_title_->SetLabel(mode == aic::DisplayMode::DynamicHires      ? _("Dynamic HiRes preview")
+                                     : mode == aic::DisplayMode::HiresMulticolor ? _("Multicolor preview")
+                                                                                 : _("Amiga Preview (HAM6)"));
+            preview_title_->SetToolTip(mode == aic::DisplayMode::DynamicHires      ? _("Amiga Preview (Dynamic HiRes)")
+                                       : mode == aic::DisplayMode::HiresMulticolor ? _("Amiga Preview (Hires multicolor)")
+                                                                                   : _("Amiga Preview (HAM6)"));
+        }
     }
+    // Nothing ties a file to the source picture's crop and scaling, so there is nothing to link.
+    link_views_check_->Enable(!file);
     preview_mode_->SetString(1, hires ? _("Structure map") : _("HAM map"));
     interlace_scale_check_->SetLabel(hires ? _("Simulate pixel shape") : _("Simulate interlace (half height)"));
     interlace_scale_check_->SetToolTip(

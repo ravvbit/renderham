@@ -1,8 +1,33 @@
 # Hires modes in the GUI
 
-Status: **step 1 (conversion in the GUI, items 1 to 6 and 8) is built on the branch `feature/hires-multicolor`;
-step 2 ("View IFF", item 7) is not started.** The document began as a draft and now also records where the
+Status: **both steps are built on the branch `feature/hires-multicolor`: step 1 (conversion in the GUI, items 1 to 6
+and 8) and step 2 (opening a saved file, item 7).** The document began as a draft and now also records where the
 built version differs from it ("As built" below). The numbers are measured.
+
+## As built (step 2: opening a saved file)
+
+* **No separate button.** The toolbar has no room for one, so `LoadImage()` recognises an IFF ILBM by its content
+  (`FORM`, size, `ILBM`) and shows it instead of converting it. That covers the Open dialog (it has a filter "Amiga
+  IFF pictures (shown, not converted)", and "All Files" works too), drag and drop, and the path on the command
+  line. Such a file is not added to the Recent list: that list is for source pictures.
+* The library got `read_hires_pchg_ilbm()` / `parse_hires_pchg_ilbm()` (Dynamic HiRes: BMHD, CMAP, CAMG, PCHG, BODY
+  into a `HiresFrame` of 4-bitplane lines) and `read_hires_file()` / `parse_hires_file()`, which pick the right reader
+  by the `HMCH` chunk. The parser of the test (`parse_ilbm`, written from the PCHG specification) was **not**
+  moved, unlike the draft says: it stays in the test as an independent check, and the new reader is compared with
+  it on every file, so it is not tested against itself.
+* The reader takes what the writer makes: PCHG uncompressed in its 12-bit form. Huffman compression and the 32-bit
+  form are refused with a message that says which, as are changes of registers 16 to 31 and of lines outside the
+  picture. A HAM6 file, an Extra-HalfBrite file and a picture that is not HiRes are refused with a message; the
+  GUI shows it in a dialog.
+* The preview pane shows the file (title "Dynamic HiRes file" or "Multicolor file", tooltip: the path); the source
+  pane and the controls are untouched. "Link zoom and pan" is disabled while a file is shown; the view choice
+  works as in a conversion except that "Error map" and "Original" have no canvas and show the plain picture. The
+  next conversion (or an animation preview) replaces the file.
+* The status line: `File: name.iff  640x480  LACE=on` and then, for Dynamic HiRes, `palette changes: N on M lines,
+  at most K on one line` (the figures the command line prints when it saves), for multicolor the colours per line,
+  3-bitplane lines and sprite pixels.
+* A fix on the way: a frame of an animation preview now sets the display mode to HAM6 (`ShowAnimationFrame()`).
+  Before, after a hires result the HAM6 frames kept the hires title and the hires pixel shape.
 
 ## As built (step 1)
 
@@ -163,10 +188,10 @@ This is what makes a Dynamic HiRes preview possible beyond the conversion itself
 works) shows the picture **as a player would**, in the preview pane:
 
 * **Hires multicolor files** (`HMCH` present): `read_hires_ilbm()` exists; `decode_hires()` does the rest.
-* **Dynamic HiRes files** (a PCHG file, as `--mode dynamic-hires -o` writes it): the library has no reader, so
-  one has to be added, `read_hires_pchg_ilbm()`: BMHD, CMAP, CAMG, PCHG and BODY into a `HiresFrame` of
-  4-bitplane lines. The test file already has a parser written from the PCHG specification (`parse_ilbm`); it
-  would move into the library and keep its tests. A plain 16-colour HiRes ILBM is the same thing without PCHG.
+* **Dynamic HiRes files** (a PCHG file, as `--mode dynamic-hires -o` writes it): the library had no reader, so
+  one was added, `read_hires_pchg_ilbm()`: BMHD, CMAP, CAMG, PCHG and BODY into a `HiresFrame` of
+  4-bitplane lines (as built, the test's parser stays where it is; see "As built (step 2)"). A plain 16-colour
+  HiRes ILBM is the same thing without PCHG.
   First version: what the writer produces (PCHG uncompressed, 12-bit changes); a PCHG file of another program
   with Huffman compression or 32-bit changes is refused with a message that says which. Reading those is more
   work and cannot be tested without such files.
@@ -195,7 +220,7 @@ regenerates the `.pot`; the German text goes into `de.po`.
    hidden HAM controls and palette box, the animation box off, mode-aware status line, preview title and pixel
    shape, saving with its message. `make_hires_map` is a separate small commit with a test (it needs
    nothing from the GUI).
-2. **"View IFF" (not started).** The PCHG reader with the parser moved from the tests, then the button and the view.
+2. **"View IFF" (done).** The PCHG reader, then the view (through the Open dialog, not a button).
 3. Later, not now: a visible fill colour, reload marks in the structure map, a HAM6 reader.
 
 The GUI has no automated tests; the CI builds it. To check each step I would build it here (wxWidgets 3.2 is
