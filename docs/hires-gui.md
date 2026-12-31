@@ -1,0 +1,184 @@
+# Hires modes in the GUI (draft)
+
+Status: **draft for discussion on the branch `feature/hires-multicolor`; nothing of it is built.** It says which
+elements the GUI needs for Dynamic HiRes and hires multicolor, what each does, and what has to change in the
+code behind them. The numbers are measured; the proposals are marked as such, and the open questions are at the
+end.
+
+## Where the GUI stands
+
+The GUI does not know the hires modes at all, and it cannot simply be given a new choice, because much of it
+rests on the HAM6 result:
+
+* `ParameterPanel::GetOptions()` never sets `display_mode`; every resolution preset is 320 or 352 wide, and the
+  library refuses anything but 640 wide in the hires modes.
+* A hires `PreviewResult` has an empty `frame` (the `HAM6Frame`) and carries `hires_frame` and `decoded` instead.
+  `MainFrame` reads `frame` in four places: the palette swatches (`NotifyPaletteGenerated(frame.palette)`), the
+  status line (`frame.width`, `frame.height`), the "HAM map" view (`make_ham_map(frame)`) and the animation
+  export (`pv.frame`, `write_ham6_ilbm`). With a hires result the status line would read `0x0`.
+* The image loader reads PNG, JPEG, BMP, TGA, GIF, PSD and PPM/PGM, not IFF. A saved hires file can therefore
+  not be opened at all (the command line answers `unknown image type`, so it is refused, not shown wrongly).
+* Saving needs nothing new: `SaveSingle` calls `convert()`, which saves both hires modes since ba49e03. It
+  converts again, so a save takes as long as a preview, and the file is the frame the preview showed (the
+  encoder and the optimiser are deterministic; a test checks it).
+
+What the hires encoder reads of the options: crop, fit mode, pixel aspect, colour correction, ditherer and its
+strength, the colour focus map, the chroma weight, interlace, compression, and its own four (optimiser passes,
+blur, sprites, strict PCHG). It ignores the quantizer, the quality profile, the refinement passes, the locked
+palette and fixed colours, "Allow Modify at line start" and the lookahead.
+
+## How long a preview takes
+
+`bergsee.png`, this sandbox (2 cores), whole command line run including loading and writing the PNG:
+
+| Mode | 640x256 | 640x480 |
+|---|---|---|
+| Dynamic HiRes, `--optimize 0` | 0.3 s | 0.7 s |
+| Dynamic HiRes, `--optimize 4` (default) | 0.5 s | 1.0 s |
+| Hires multicolor, `--optimize 0` | 2.0 s | 2.7 s |
+| Hires multicolor, `--optimize 4` (default) | 2.2 s | 4.3 s |
+
+For comparison, HAM6 with the default settings: 0.2 s at 320x256 and 0.4 s at 320x512. The GUI already runs previews on a worker thread with a progress bar,
+Cancel and "the newest request wins", and the hires encoder reports progress and can be cancelled (tested), so
+Auto preview can stay as it is; a slow mode makes the pause before it starts matter more, not the design.
+
+## The elements
+
+### 1. Mode choice
+
+A choice at the top of the box "Target resolution and mode": **HAM6** | **Dynamic HiRes (experimental)** |
+**Hires multicolor (experimental)**. It changes four things:
+
+* the resolution presets (below);
+* which settings box is shown (item 2);
+* what the preview pane and the status line show (items 5 and 6);
+* the animation box is disabled and its checkbox unchecked, with a tooltip saying why (no animation in the hires
+  modes; that was decided at the start, and the animation code is built on the HAM6 frame).
+
+Presets for the hires modes: **640 x 512 (PAL, interlaced)**, **640 x 400 (NTSC, interlaced)**, **640 x 256
+(PAL)**, **640 x 200 (NTSC)**, and custom. The width is always 640, so in custom the width box is shown but
+disabled and the height runs up to 512 (`kHiresMaxHeight`). The interlaced presets come first because their
+pixels are about square on a real screen, which is also why the command line defaults to 640x480; the others
+have pixels about twice as tall as wide (see item 5), so their labels say "tall pixels". There is no overscan
+preset: the library fixes the width at 640.
+
+What is stored as the default resolution is today an index into the preset list. The list now depends on the
+mode, so the hires modes get a key of their own (`Defaults/HiresResolutionPreset`).
+
+### 2. The settings box
+
+In a hires mode the box "HAM conversion settings" is replaced, in the same place, by **"Hires settings"**. The
+controls both boxes have stay the same objects, so what the user set carries over:
+
+| Control | HAM6 | Dynamic HiRes | Hires multicolor |
+|---|---|---|---|
+| Dithering, dither strength, Color focus, Chroma <-> Luminance | yes | yes | yes |
+| Quality profile, Palette quantizer, Refinement passes, Lookahead, Allow Modify at line start | yes | hidden | hidden |
+| **Optimiser: n passes** (slider 0..8, default 4, 0 = off) | | yes | yes |
+| **Blur: s px** (slider 0.0..3.0, default 0.5; tooltip: small = sharp, little dither noise, a flat panel; 1.0 and more = more dithering, a CRT) | | yes | yes |
+| **Use sprites** (checkbox) | | | yes |
+| **Strict PCHG** (checkbox; tooltip: at most 7 changes per line, in an interlaced picture one palette for two lines; costs some quality) | | yes | |
+
+The command line takes `--optimize` up to 100; the slider stops at 8, where the figures have long flattened
+out, and anything else can be asked on the command line. The panel's height changes with the mode, so
+`MainFrame::UpdateParamsPanelHeight()` has to run after a switch.
+
+### 3. The palette box
+
+16 colour pickers, "Lock palette", "Lock colour 0" and load/save of a palette mean nothing when every line has a
+palette of its own, so in the hires modes the box is hidden. One thing hangs on it: colour 0's picker also
+supplies the fill colour for a crop box that reaches beyond the picture (`GetOptions` reads it regardless of
+the lock). It keeps its last value (black unless changed); a visible "fill colour" control is easy to add if it
+turns out to be missed.
+
+### 4. The Output box
+
+"ByteRun1 compression" and "Interlace flag" apply to both hires modes unchanged. Automatic means interlaced from
+400 lines on, as the library does.
+
+### 5. The preview pane
+
+* **Title:** "Amiga Preview (HAM6)" becomes "Amiga Preview (Dynamic HiRes)" or "(Hires multicolor)".
+* **"Simulate interlace (half height)"** shows an interlaced HAM6 picture at half its height, because there
+  the two fields share the height of one. In HiRes the geometry is different: on a 4:3 screen a non-interlaced
+  640x256 pixel is about 1.9 times as tall as wide, and an interlaced 640x512 pixel is about square. So in the
+  hires modes the checkbox is **"Simulate pixel shape"**, and the factor is 1.0 for an interlaced picture and
+  2.0 for a non-interlaced one (`ImageView::SetVerticalSquash` takes any positive factor). This is my reading of
+  the geometry and should be checked against a real screen once there is a player.
+* **The view choice** (Preview / HAM map / Error map / Original): "Error map" and "Original" work as they are
+  (the hires pipeline keeps the canvas). "HAM map" has no meaning and becomes **"Structure map"**, which needs a
+  new library function `make_hires_map(const HiresFrame&)`. Proposed first version: the picture dimmed, and
+  - Dynamic HiRes: a line is tinted green when its palette changes by 1..7 registers (what PCHG viewers handle),
+    red when by more, so the effect of Strict PCHG can be seen;
+  - hires multicolor: 3-bitplane lines tinted blue, sprite pixels orange.
+  Reload positions could be added later as marks. F6 still cycles through the four.
+* **Status line:** `640x512  error=0.0221  blurred=0.0067  SSIM=0.930  LACE=on  colours per line: max 39, mean
+  25.5  3-bitplane lines: 193  sprite pixels: 21340` (the last two for multicolor only); the size from
+  `decoded`, the rest from `hires_stats`. The palette swatches are not touched.
+
+### 6. Saving
+
+* The dialogs and buttons stay (`Save IFF As`, `*.iff`); with animation off in these modes, they always save one
+  picture.
+* After a save the status line gives the figures the command line prints: for Dynamic HiRes the PCHG changes
+  (total, lines, most on one line), and the two warnings when they apply (more than 7 changes per line;
+  changes on odd lines of an interlaced picture) in a short form, with "Strict PCHG" named as the remedy.
+* For hires multicolor the file shows the colours each line starts with in any other viewer. A **one-time
+  message per session**, at the first save, says so and names `docs/hires-multicolor-format.md`; after that the
+  status line says "(extension chunks)".
+
+### 7. Opening a saved file ("View IFF")
+
+This is what makes a Dynamic HiRes preview possible beyond the conversion itself. A button next to "Open..."
+(or the Open dialog accepting `.iff` and recognising the file by its content, which is how the palette loader
+works) shows the picture **as a player would**, in the preview pane:
+
+* **Hires multicolor files** (`HMCH` present): `read_hires_ilbm()` exists; `decode_hires()` does the rest.
+* **Dynamic HiRes files** (a PCHG file, as `--mode dynamic-hires -o` writes it): the library has no reader, so
+  one has to be added, `read_hires_pchg_ilbm()`: BMHD, CMAP, CAMG, PCHG and BODY into a `HiresFrame` of
+  4-bitplane lines. The test file already has a parser written from the PCHG specification (`parse_ilbm`); it
+  would move into the library and keep its tests. A plain 16-colour HiRes ILBM is the same thing without PCHG.
+  First version: what the writer produces (PCHG uncompressed, 12-bit changes); a PCHG file of another program
+  with Huffman compression or 32-bit changes is refused with a message that says which. Reading those is more
+  work and cannot be tested without such files.
+* What the view does to the rest: the source pane keeps the loaded picture, so the saved file can be compared
+  with the original; "Link zoom and pan" is off while a file is shown (no crop or scaling lies between the two
+  pictures); "Error map" and "Original" fall back to the plain picture (no canvas); the next conversion replaces
+  the shown file. The status line says `File: name.iff  640x512 ...` with the same figures as above.
+
+HAM6 files cannot be shown this way either, since the GUI cannot read them; a reader for them is the same kind
+of work and would fit into the same button, but is not part of this.
+
+### 8. Settings that are saved
+
+"Save current settings" writes the mode, the optimiser passes, the blur, the sprite and the strict-PCHG choice
+under `Defaults/` like the other controls (the mode too, because saving the defaults is an explicit act), plus
+the resolution key from item 1. Crop stays per picture, as before.
+
+### 9. Translations
+
+About 25 new strings (labels, tooltips, status text, the one-time message). `scripts/update_translations.sh`
+regenerates the `.pot`; the German text goes into `de.po`.
+
+## Steps, each its own commit with a delivery
+
+1. **Conversion in the GUI.** Items 1 to 6 and 8: the mode choice and the presets, the hires settings box, the
+   hidden HAM controls and palette box, the animation box off, mode-aware status line, preview title and pixel
+   shape, saving with its message. `make_hires_map` is a separate small commit with a test (it needs
+   nothing from the GUI).
+2. **"View IFF".** The PCHG reader with the parser moved from the tests, then the button and the view.
+3. Later, not now: a visible fill colour, reload marks in the structure map, a HAM6 reader.
+
+The GUI has no automated tests; the CI builds it. To check each step I would build it here (wxWidgets 3.2 is
+installed), start it under Xvfb, drive it with `xdotool` and take screenshots with `import`, and report what I
+saw, including where a screenshot does not tell enough.
+
+## Open questions
+
+1. **Order.** Conversion first, then "View IFF" (as above), or both in one go? One commit each is my proposal.
+2. **How to show saved Dynamic HiRes files.** A PCHG reader in the library (proposed; it also checks files of
+   other tools, within the limits above), or the new format as an option for Dynamic HiRes (about 5 % bigger
+   files, but then no PCHG file can be viewed)?
+3. **Structure map.** Worth the extra function, or leave the choice at three views in the hires modes?
+4. **The message on saving multicolor.** One-time dialog (proposed), or the status line only?
+5. **Remember the mode** with "Save current settings" (proposed), or always start in HAM6?
