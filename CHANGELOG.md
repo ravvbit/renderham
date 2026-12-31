@@ -36,6 +36,15 @@ All notable changes to this project are documented here. The format follows
   chunks shows the picture with the colours each line starts with. The reader refuses anything the hardware could
   not show. `convert()` and `renderHAM --mode hires-multicolor -o` use them; Dynamic HiRes stays an IFF ILBM with PCHG.
   See `docs/hires-multicolor-format.md`.
+- **GUI, EXPERIMENTAL**: Dynamic HiRes and hires multicolor. A choice in the toolbar (HAM6 / Dynamic HiRes /
+  Hires multicolor) switches the settings box (optimiser passes, blur, sprites, strict PCHG; the HAM-only controls
+  and the palette box are hidden), the resolution presets (640 wide) and the preview; a hires picture can be
+  previewed and saved (`Ctrl+S`; the file as the command line writes it). The view choice has a **Structure map**
+  in these modes (`aic::make_hires_map()`: palette changes per line, 3-bitplane lines and sprite pixels), "Simulate
+  interlace" becomes "Simulate pixel shape", the status line gives the colours per line and, after a save, the
+  PCHG figures and warnings. The first hires multicolor save in a session shows a notice about the extension chunks.
+  "Save current settings" remembers the mode. No animation in these modes. Opening a saved hires file in the GUI
+  is not possible yet. See `docs/hires-gui.md`.
 - **GUI**: **Integer scaling only** in the *Crop* box. The width of the crop box is then always a whole
   multiple of the target width and its height a whole multiple of the target height (for 100×50: widths 100,
   200, 300 … and heights 50, 100, 150 …), so every target pixel stands for the same block of source pixels.

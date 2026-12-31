@@ -98,7 +98,7 @@ bool ParameterPanel::AffectsSinglePreview(const wxWindow* control) const {
 
 ParameterPanel::ParameterPanel(wxWindow* parent)
     : wxScrolledWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL | wxHSCROLL | wxTAB_TRAVERSAL) {
-    presets_ = {
+    ham_presets_ = {
         {"320 x 256 (PAL)", 320, 256},
         {_("352 x 280 (PAL, overscan)"), 352, 280},
         {"320 x 200 (NTSC)", 320, 200},
@@ -109,6 +109,17 @@ ParameterPanel::ParameterPanel(wxWindow* parent)
         {_("352 x 480 (NTSC, interlaced, overscan)"), 352, 480},
         {_("Custom..."), 0, 0},
     };
+    // The hires modes are 640 wide (the library fixes it, aic::limits::kHiresWidth) and at most 512 high. The
+    // interlaced presets come first: their pixels are about square on a real screen. In a non-interlaced
+    // picture a pixel is about twice as tall as wide (docs/hires-gui.md), so those say so.
+    hires_presets_ = {
+        {_("640 x 512 (PAL, interlaced)"), 640, 512},
+        {_("640 x 400 (NTSC, interlaced)"), 640, 400},
+        {_("640 x 256 (PAL, tall pixels)"), 640, 256},
+        {_("640 x 200 (NTSC, tall pixels)"), 640, 200},
+        {_("Custom..."), 0, 0},
+    };
+    presets_ = ham_presets_;
     // Overscan dimensions are commonly-cited approximations, not a
     // single hardware-mandated exact value - same caveat as
     // pixel_aspect_ratio (see the README's "--pixel-aspect" section):
@@ -136,6 +147,7 @@ ParameterPanel::ParameterPanel(wxWindow* parent)
     auto* columns = new wxBoxSizer(wxHORIZONTAL);
     auto* left = new wxBoxSizer(wxVERTICAL);
     auto* right = new wxBoxSizer(wxVERTICAL);
+    right_column_ = right;
 
     BuildCropBox(left);
     BuildAnimationBox(left);
@@ -156,6 +168,7 @@ ParameterPanel::ParameterPanel(wxWindow* parent)
 
     UpdateCropControlsEnabled();
     UpdateCustomResolutionEnabled();
+    ApplyMode();
     change_watcher_ = std::make_unique<ChangeWatcher>(this);
 }
 
@@ -396,6 +409,7 @@ void ParameterPanel::BuildResolutionBox(wxSizer* parent_sizer) {
 
 void ParameterPanel::BuildColorBox(wxSizer* parent_sizer) {
     auto* box = new wxStaticBoxSizer(wxVERTICAL, this, _("HAM conversion settings"));
+    color_box_ = box;  // in the hires modes it holds the settings that apply there (see ApplyMode)
 
     // Choices and sliders are laid out in side-by-side pairs (same growable-
     // column FlexGridSizer pattern as the Refinement / Chroma row below)
@@ -422,6 +436,7 @@ void ParameterPanel::BuildColorBox(wxSizer* parent_sizer) {
     profile_row->Add(profile_label, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
     profile_row->Add(profile_choice_, 1, wxALIGN_CENTER_VERTICAL);
     box->Add(profile_row, 0, wxEXPAND | wxALL, kPad);
+    profile_row_ = profile_row;
 
     // Dithering and its strength share a row, and so do the quantizer and the color focus: every
     // caption sits left of its control instead of above it. The strength has no caption of its
@@ -453,8 +468,8 @@ void ParameterPanel::BuildColorBox(wxSizer* parent_sizer) {
     box->Add(dither_row, 0, wxEXPAND | wxALL, kPad);
 
     auto* choice_row = new wxBoxSizer(wxHORIZONTAL);
-    choice_row->Add(new wxStaticText(box->GetStaticBox(), wxID_ANY, _("Palette quantizer")), 0,
-                    wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
+    quantizer_label_ = new wxStaticText(box->GetStaticBox(), wxID_ANY, _("Palette quantizer"));
+    choice_row->Add(quantizer_label_, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
     quantizer_choice_ = new wxChoice(
         box->GetStaticBox(), wxID_ANY, wxDefaultPosition, wxDefaultSize,
         RegistryNames(aic::Registry<aic::IPaletteQuantizer>::instance().names()));
@@ -470,24 +485,40 @@ void ParameterPanel::BuildColorBox(wxSizer* parent_sizer) {
     if (importance_choice_->GetSelection() == wxNOT_FOUND) importance_choice_->SetSelection(0);
     choice_row->Add(importance_choice_, 1, wxALIGN_CENTER_VERTICAL);
     box->Add(choice_row, 0, wxEXPAND | wxALL, kPad);
+    choice_row_ = choice_row;
 
-    // Refinement and Chroma<->Luminance side by side rather than
-    // stacked - same growable-columns FlexGridSizer pattern as the
-    // color-correction 2x2 grid above.
-    auto* grid = new wxFlexGridSizer(2, 2, 4, 8);
+    // Refinement and Chroma<->Luminance side by side rather than stacked: two columns of a label over
+    // its slider (the color-correction box above has the same pattern). The left column holds the
+    // refinement passes of HAM or, in the hires modes, the passes of the optimiser: the other pair is
+    // hidden (ApplyMode).
+    auto* grid = new wxFlexGridSizer(1, 2, 4, 8);
     grid->AddGrowableCol(0, 1);
     grid->AddGrowableCol(1, 1);
+    auto* left_cell = new wxBoxSizer(wxVERTICAL);
+    auto* right_cell = new wxBoxSizer(wxVERTICAL);
+    left_cell_ = left_cell;
 
     palette_iterations_label_ = new wxStaticText(box->GetStaticBox(), wxID_ANY,
                                                   wxString::Format(_("Refinement: %d passes"), 4));
     chroma_weight_label_ = new wxStaticText(box->GetStaticBox(), wxID_ANY, _("Chroma <-> Luminance: 1.00"));
-    grid->Add(palette_iterations_label_, 0, wxALIGN_LEFT);
-    grid->Add(chroma_weight_label_, 0, wxALIGN_LEFT);
-
     palette_iterations_ = new wxSlider(box->GetStaticBox(), wxID_ANY, 4, 0, 16);
     chroma_weight_ = new wxSlider(box->GetStaticBox(), wxID_ANY, 100, 0, 200);
-    grid->Add(palette_iterations_, 0, wxEXPAND);
-    grid->Add(chroma_weight_, 0, wxEXPAND);
+    hires_passes_label_ = new wxStaticText(box->GetStaticBox(), wxID_ANY, wxString::Format(_("Optimiser: %d passes"), 4));
+    hires_passes_ = new wxSlider(box->GetStaticBox(), wxID_ANY, 4, 0, 8);
+    const wxString passes_tip =
+        _("Rounds of the optimiser that improves the whole picture after the encoder: it moves single pixels and "
+          "refines the colors of every line and of the sprites, judging the picture after a small blur. 0 = off. "
+          "More rounds give a better picture and take longer; beyond 4 the gain is small.");
+    hires_passes_label_->SetToolTip(passes_tip);
+    hires_passes_->SetToolTip(passes_tip);
+    left_cell->Add(palette_iterations_label_, 0, wxALIGN_LEFT | wxBOTTOM, 4);
+    left_cell->Add(palette_iterations_, 0, wxEXPAND);
+    left_cell->Add(hires_passes_label_, 0, wxALIGN_LEFT | wxBOTTOM, 4);
+    left_cell->Add(hires_passes_, 0, wxEXPAND);
+    right_cell->Add(chroma_weight_label_, 0, wxALIGN_LEFT | wxBOTTOM, 4);
+    right_cell->Add(chroma_weight_, 0, wxEXPAND);
+    grid->Add(left_cell, 1, wxEXPAND);
+    grid->Add(right_cell, 1, wxEXPAND);
 
     box->Add(grid, 0, wxEXPAND | wxALL, kPad);
 
@@ -514,9 +545,39 @@ void ParameterPanel::BuildColorBox(wxSizer* parent_sizer) {
     option_row->AddStretchSpacer(1);
     option_row->Add(lookahead_choice_, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 8);
     box->Add(option_row, 0, wxEXPAND | wxALL, kPad);
+    option_row_ = option_row;
+
+    // The hires modes: the blur the optimiser works for, and the two options that belong to one mode each.
+    // One row, in the place of the HAM row above.
+    hires_row_ = new wxBoxSizer(wxHORIZONTAL);
+    hires_blur_label_ = new wxStaticText(box->GetStaticBox(), wxID_ANY, wxString::Format(_("Blur: %s px"), FormatFloat(0.5f)));
+    hires_blur_ = new wxSlider(box->GetStaticBox(), wxID_ANY, 5, 0, 30);
+    const wxString blur_tip =
+        _("The blur the optimiser works for, in pixels: the picture is judged after this much blur, as a screen "
+          "blurs it. Small (0.5): sharp, little dither noise, right for a flat panel. 1.0 and more: more "
+          "dithering, for a CRT. No effect without optimiser passes.");
+    hires_blur_label_->SetToolTip(blur_tip);
+    hires_blur_->SetToolTip(blur_tip);
+    hires_sprites_ = new wxCheckBox(box->GetStaticBox(), wxID_ANY, _("Use sprites"));
+    hires_sprites_->SetValue(true);
+    hires_sprites_->SetToolTip(
+        _("Four attached sprites per band of 8 raster lines (15 more colors, low resolution) where the "
+          "playfield is worst. Off only to see what they add."));
+    hires_strict_pchg_ = new wxCheckBox(box->GetStaticBox(), wxID_ANY, _("Strict PCHG"));
+    hires_strict_pchg_->SetToolTip(
+        _("Keep the palettes within what the PCHG file format allows, so that a viewer that follows its "
+          "specification can show the saved picture: at most 7 registers change from one line to the next "
+          "and, in an interlaced picture, two lines in a row share a palette. Costs some quality."));
+    hires_row_->Add(hires_blur_label_, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
+    hires_row_->Add(hires_blur_, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, 10);
+    hires_row_->Add(hires_sprites_, 0, wxALIGN_CENTER_VERTICAL);
+    hires_row_->Add(hires_strict_pchg_, 0, wxALIGN_CENTER_VERTICAL);
+    box->Add(hires_row_, 0, wxEXPAND | wxALL, kPad);
 
     parent_sizer->Add(box, 0, wxEXPAND | wxBOTTOM, kBoxGap);
 
+    hires_passes_->Bind(wxEVT_SLIDER, [this](wxCommandEvent&) { OnHiresSettingChanged(); });
+    hires_blur_->Bind(wxEVT_SLIDER, [this](wxCommandEvent&) { OnHiresSettingChanged(); });
     palette_iterations_->Bind(wxEVT_SLIDER, &ParameterPanel::OnPaletteIterationsChanged, this);
     profile_choice_->Bind(wxEVT_CHOICE, &ParameterPanel::OnProfileChosen, this);
     quantizer_choice_->Bind(wxEVT_CHOICE, &ParameterPanel::OnQualitySettingChanged, this);
@@ -594,6 +655,7 @@ void ParameterPanel::BuildPaletteBox(wxSizer* parent_sizer) {
     // README/history for the fuller ANIM-format discussion this grew
     // out of).
     auto* box = new wxStaticBoxSizer(wxVERTICAL, this, _("Palette"));
+    palette_box_ = box;
 
     auto* io_row = new wxBoxSizer(wxHORIZONTAL);
     load_palette_btn_ = new wxButton(box->GetStaticBox(), wxID_ANY, _("Load palette..."));
@@ -813,6 +875,88 @@ void ParameterPanel::OnResolutionPresetChanged(wxCommandEvent&) {
 }
 
 void ParameterPanel::OnCustomResolutionChanged(wxSpinEvent&) { OnTargetSizeChanged(); }
+
+// --- Screen mode -------------------------------------------------------------------------------
+
+ParameterPanel::ModeSize ParameterPanel::CurrentSize() const {
+    return {resolution_preset_->GetSelection(), custom_width_->GetValue(), custom_height_->GetValue()};
+}
+
+void ParameterPanel::ShowSize(const ModeSize& size) {
+    const bool hires = aic::is_hires_mode(mode_);
+    resolution_preset_->Clear();
+    for (const auto& p : presets_) resolution_preset_->Append(p.label);
+    const int last = static_cast<int>(presets_.size()) - 1;
+    resolution_preset_->SetSelection(std::clamp(size.preset, 0, last));
+    // In the hires modes the width is the library's fixed one, shown but not editable (UpdateCustomResolutionEnabled).
+    custom_width_->SetRange(hires ? aic::limits::kHiresWidth : 16, hires ? aic::limits::kHiresWidth : 4096);
+    custom_height_->SetRange(16, hires ? aic::limits::kHiresMaxHeight : 4096);
+    custom_width_->SetValue(hires ? aic::limits::kHiresWidth : size.width);
+    custom_height_->SetValue(std::clamp(size.height, 16, hires ? aic::limits::kHiresMaxHeight : 4096));
+    UpdateCustomResolutionEnabled();
+}
+
+void ParameterPanel::SetMode(aic::DisplayMode mode, bool notify) {
+    const bool hires_before = aic::is_hires_mode(mode_);
+    const bool hires_after = aic::is_hires_mode(mode);
+    if (hires_before != hires_after) {
+        // HAM and the hires modes have lists of their own: keep the resolution as it was in the mode
+        // that is left, and bring back what it was in the one that is entered.
+        (hires_before ? hires_size_ : ham_size_) = CurrentSize();
+        mode_ = mode;
+        presets_ = hires_after ? hires_presets_ : ham_presets_;
+        ShowSize(hires_after ? hires_size_ : ham_size_);
+    }
+    mode_ = mode;
+    ApplyMode();
+    if (notify) {
+        if (mode_changed_cb_) mode_changed_cb_();
+        NotifyOptionsChanged();
+    }
+}
+
+void ParameterPanel::ApplyMode() {
+    const bool hires = aic::is_hires_mode(mode_);
+    const bool dynamic = mode_ == aic::DisplayMode::DynamicHires;
+
+    // The conversion settings box: HAM-only controls go, the hires ones come. A row is shown or hidden
+    // as a whole (which shows everything in it), then the single controls of a mixed row follow.
+    color_box_->GetStaticBox()->SetLabel(hires ? _("Conversion settings") : _("HAM conversion settings"));
+    color_box_->Show(profile_row_, !hires, true);
+    color_box_->Show(option_row_, !hires, true);
+    color_box_->Show(hires_row_, hires, true);
+    hires_row_->Show(hires_sprites_, hires && !dynamic);
+    hires_row_->Show(hires_strict_pchg_, dynamic);
+    choice_row_->Show(quantizer_label_, !hires);
+    choice_row_->Show(quantizer_choice_, !hires);
+    left_cell_->Show(palette_iterations_label_, !hires);
+    left_cell_->Show(palette_iterations_, !hires);
+    left_cell_->Show(hires_passes_label_, hires);
+    left_cell_->Show(hires_passes_, hires);
+
+    // 16 swatches and locks of a palette mean nothing when every line has a palette of its own.
+    right_column_->Show(palette_box_, !hires, true);
+
+    // No animation in the hires modes (it is built on the HAM6 frame). The checkbox is switched off for
+    // good measure and tells the frame, which keeps the save buttons honest.
+    if (hires && animation_enable_->GetValue()) {
+        animation_enable_->SetValue(false);
+        if (animation_toggled_cb_) animation_toggled_cb_(false);
+    }
+    animation_enable_->Enable(!hires);
+    animation_enable_->SetToolTip(hires ? _("The hires modes have no animation")
+                                        : _("Requires \"Enable crop\" above to also be checked"));
+    UpdateKeyframeControlsEnabled();  // also the label of the preview button
+    OnHiresSettingChanged();
+
+    Layout();
+    FitInside();
+}
+
+void ParameterPanel::OnHiresSettingChanged() {
+    hires_passes_label_->SetLabel(wxString::Format(_("Optimiser: %d passes"), hires_passes_->GetValue()));
+    hires_blur_label_->SetLabel(wxString::Format(_("Blur: %s px"), FormatFloat(hires_blur_->GetValue() / 10.f)));
+}
 
 void ParameterPanel::OnPaletteIterationsChanged(wxCommandEvent&) {
     palette_iterations_label_->SetLabel(
@@ -1069,7 +1213,7 @@ void ParameterPanel::UpdateKeyframeControlsEnabled() {
 void ParameterPanel::UpdatePlayPreviewButtonLabel() {
     bool anim = animation_enable_->GetValue();
     SetMaskIcon(play_preview_btn_, kIconPlay, kGuiIconSize, 16);
-    play_preview_btn_->SetLabel(anim ? _("Play preview") : _("Show HAM preview"));
+    play_preview_btn_->SetLabel(anim ? _("Play preview") : aic::is_hires_mode(mode_) ? _("Show preview") : _("Show HAM preview"));
     play_preview_btn_->SetToolTip(anim ? _("Play the animation preview (F5)")
                                         : _("Convert and show a single-frame preview (F5)"));
 }
@@ -1194,7 +1338,7 @@ void ParameterPanel::UpdateCropSpinRanges() {
 void ParameterPanel::UpdateCustomResolutionEnabled() {
     int sel = resolution_preset_->GetSelection();
     bool is_custom = (sel != wxNOT_FOUND) && (static_cast<size_t>(sel) == presets_.size() - 1);
-    custom_width_->Enable(is_custom);
+    custom_width_->Enable(is_custom && !aic::is_hires_mode(mode_));  // fixed at 640 in the hires modes
     custom_height_->Enable(is_custom);
 }
 
@@ -1319,6 +1463,12 @@ aic::ConversionOptions ParameterPanel::GetOptions() const {
         opts.crop = spec;
     }
 
+    opts.display_mode = mode_;
+    opts.strict_pchg = mode_ == aic::DisplayMode::DynamicHires && hires_strict_pchg_->GetValue();
+    opts.hires_sprites = hires_sprites_->GetValue();
+    opts.hires_optimize_passes = hires_passes_->GetValue();
+    opts.hires_blur_sigma = hires_blur_->GetValue() / 10.f;
+
     const wxSize target = GetTargetSize();
     opts.target_width = target.GetWidth();
     opts.target_height = target.GetHeight();
@@ -1343,7 +1493,9 @@ aic::ConversionOptions ParameterPanel::GetOptions() const {
         return aic::AmigaColor{to4bit(c.Red()), to4bit(c.Green()), to4bit(c.Blue())};
     };
 
-    if (lock_palette_->GetValue() && reference_palette_) {
+    if (aic::is_hires_mode(mode_)) {
+        // every line has its own palette: nothing to lock
+    } else if (lock_palette_->GetValue() && reference_palette_) {
         // Built from the 16 pickers' CURRENT colors, not the stored
         // snapshot - so an edit made to any of them while locked (see
         // the box's own label/comment) actually takes effect on the
@@ -1396,12 +1548,31 @@ void ParameterPanel::LoadDefaults() {
     wxConfigBase* cfg = wxConfig::Get();
     long v;
 
-    if (cfg->Read("Defaults/ResolutionPreset", &v) && v >= 0 && static_cast<size_t>(v) < presets_.size()) {
-        resolution_preset_->SetSelection(static_cast<int>(v));
-    }
-    if (cfg->Read("Defaults/CustomWidth", &v)) custom_width_->SetValue(static_cast<int>(v));
-    if (cfg->Read("Defaults/CustomHeight", &v)) custom_height_->SetValue(static_cast<int>(v));
-    UpdateCustomResolutionEnabled();
+    // The resolution is kept for each mode (HAM6 and the hires modes have presets of their own); the mode
+    // decides which of the two the controls show.
+    ModeSize ham = ham_size_, hires = hires_size_;
+    if (cfg->Read("Defaults/ResolutionPreset", &v) && v >= 0 && static_cast<size_t>(v) < ham_presets_.size())
+        ham.preset = static_cast<int>(v);
+    if (cfg->Read("Defaults/CustomWidth", &v)) ham.width = static_cast<int>(v);
+    if (cfg->Read("Defaults/CustomHeight", &v)) ham.height = static_cast<int>(v);
+    if (cfg->Read("Defaults/HiresResolutionPreset", &v) && v >= 0 && static_cast<size_t>(v) < hires_presets_.size())
+        hires.preset = static_cast<int>(v);
+    if (cfg->Read("Defaults/HiresCustomHeight", &v)) hires.height = static_cast<int>(v);
+    ham_size_ = ham;
+    hires_size_ = hires;
+    aic::DisplayMode mode = aic::DisplayMode::Ham6;
+    if (cfg->Read("Defaults/Mode", &v) && v == 1) mode = aic::DisplayMode::DynamicHires;
+    if (cfg->Read("Defaults/Mode", &v) && v == 2) mode = aic::DisplayMode::HiresMulticolor;
+    mode_ = mode;
+    presets_ = aic::is_hires_mode(mode) ? hires_presets_ : ham_presets_;
+    ShowSize(aic::is_hires_mode(mode) ? hires_size_ : ham_size_);
+    if (cfg->Read("Defaults/HiresOptimizePasses", &v) && v >= 0 && v <= 8) hires_passes_->SetValue(static_cast<int>(v));
+    if (cfg->Read("Defaults/HiresBlur", &v) && v >= 0 && v <= 30) hires_blur_->SetValue(static_cast<int>(v));
+    bool hb;
+    if (cfg->Read("Defaults/HiresSprites", &hb)) hires_sprites_->SetValue(hb);
+    if (cfg->Read("Defaults/HiresStrictPchg", &hb)) hires_strict_pchg_->SetValue(hb);
+    ApplyMode();
+    if (mode_changed_cb_) mode_changed_cb_();
 
     if (cfg->Read("Defaults/FitMode", &v) && v >= 0 && v <= 2) fit_mode_->SetSelection(static_cast<int>(v));
     UpdatePixelAspectEnabled();
@@ -1476,9 +1647,20 @@ int ParameterPanel::GetAnimationFps() const {
 
 void ParameterPanel::SaveAsDefaults() const {
     wxConfigBase* cfg = wxConfig::Get();
-    cfg->Write("Defaults/ResolutionPreset", static_cast<long>(resolution_preset_->GetSelection()));
-    cfg->Write("Defaults/CustomWidth", static_cast<long>(custom_width_->GetValue()));
-    cfg->Write("Defaults/CustomHeight", static_cast<long>(custom_height_->GetValue()));
+    // What the resolution controls show belongs to the current mode; the other mode keeps what it had.
+    const bool hires_now = aic::is_hires_mode(mode_);
+    const ModeSize ham = hires_now ? ham_size_ : CurrentSize();
+    const ModeSize hires = hires_now ? CurrentSize() : hires_size_;
+    cfg->Write("Defaults/ResolutionPreset", static_cast<long>(ham.preset));
+    cfg->Write("Defaults/CustomWidth", static_cast<long>(ham.width));
+    cfg->Write("Defaults/CustomHeight", static_cast<long>(ham.height));
+    cfg->Write("Defaults/HiresResolutionPreset", static_cast<long>(hires.preset));
+    cfg->Write("Defaults/HiresCustomHeight", static_cast<long>(hires.height));
+    cfg->Write("Defaults/Mode", static_cast<long>(mode_ == aic::DisplayMode::DynamicHires ? 1 : mode_ == aic::DisplayMode::HiresMulticolor ? 2 : 0));
+    cfg->Write("Defaults/HiresOptimizePasses", static_cast<long>(hires_passes_->GetValue()));
+    cfg->Write("Defaults/HiresBlur", static_cast<long>(hires_blur_->GetValue()));
+    cfg->Write("Defaults/HiresSprites", hires_sprites_->GetValue());
+    cfg->Write("Defaults/HiresStrictPchg", hires_strict_pchg_->GetValue());
     cfg->Write("Defaults/FitMode", static_cast<long>(fit_mode_->GetSelection()));
     cfg->Write("Defaults/Dither", dither_choice_->GetStringSelection());
     cfg->Write("Defaults/DitherStrength", static_cast<long>(dither_strength_->GetValue()));

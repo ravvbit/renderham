@@ -307,7 +307,10 @@ a viewer needs to show source and result in step.
 
 ### Good to know
 
-* Only classic full-picture **HAM6** is produced – no HAM8, Sliced HAM or Dynamic HiRes.
+* Classic full-picture **HAM6** is what the tool is for – no HAM8 or Sliced HAM. Dynamic HiRes and hires multicolor
+  (640 wide, no HAM) are **experimental**, in the command line tool (`--mode`) and in the GUI (the choice in the
+  toolbar); see `docs/hires-multicolor.md`. A picture in hires multicolor is stored in a format of its own that
+  only a program written for it shows as meant.
 * The files are standard IFF ILBM, but **no test on real Amiga hardware or in an Amiga emulator
   is documented yet**. The output is verified with an independent decoder and with netpbm's
   `ilbmtoppm` (see [Testing](#testing)).

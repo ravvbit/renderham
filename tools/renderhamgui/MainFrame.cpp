@@ -140,9 +140,11 @@ MainFrame::MainFrame(const wxString& initial_image_path)
     LoadImage(initial_image_path);
 }
 
-wxSizer* MainFrame::BuildPreviewHeader(const wxString& title, ImageView* view, wxStaticText** out_zoom_label) {
+wxSizer* MainFrame::BuildPreviewHeader(const wxString& title, ImageView* view, wxStaticText** out_zoom_label,
+                                       wxStaticText** out_title_label) {
     auto* header = new wxBoxSizer(wxHORIZONTAL);
     auto* title_text = new wxStaticText(this, wxID_ANY, title);
+    if (out_title_label) *out_title_label = title_text;
     // Without this, "Source" vs. the longer "Amiga Preview (HAM6)"
     // give the two header rows different natural minimum widths, which
     // can visibly skew the 50/50 split between the two ImageViews by a
@@ -213,6 +215,28 @@ void MainFrame::Init() {
     input_label_ = new wxStaticText(this, wxID_ANY, _("(no file loaded - or drag an image here)"), wxDefaultPosition,
                                      wxDefaultSize, wxST_ELLIPSIZE_MIDDLE);
     input_label_->SetMinSize(wxSize(100, -1));
+    // The screen mode decides what the preview shows and what a save writes, so it sits next to the
+    // buttons that save - and costs no height, which the settings below cannot spare (docs/hires-gui.md).
+    mode_choice_ = new wxChoice(this, wxID_ANY);
+    mode_choice_->Append(_("HAM6"));
+    mode_choice_->Append(_("Dynamic HiRes (exp.)"));
+    mode_choice_->Append(_("Hires multicolor (exp.)"));
+    mode_choice_->SetSelection(0);
+    mode_choice_->SetToolTip(
+        _("Screen mode.\n"
+          "HAM6: 320 pixels wide, 4096 colors through the hold-and-modify mode.\n"
+          "Dynamic HiRes (exp. = experimental): 640 pixels wide, 16 colors of their own in every line, saved as an "
+          "IFF ILBM with a PCHG chunk.\n"
+          "Hires multicolor (exp. = experimental): 640 pixels wide, more than 16 colors per line without HAM, with "
+          "lines of 3 bitplanes that reload a color every 32 pixels and four sprites per band. It is saved as an "
+          "IFF ILBM with extension chunks that only a program written for them shows as meant; there is no "
+          "player yet.\n"
+          "The hires modes have no animation."));
+    mode_choice_->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
+        const int sel = mode_choice_->GetSelection();
+        params_->SetMode(sel == 1 ? aic::DisplayMode::DynamicHires
+                                  : sel == 2 ? aic::DisplayMode::HiresMulticolor : aic::DisplayMode::Ham6);
+    });
     target_dir_btn_ = new wxButton(this, ID_TARGET_DIR_BTN, _("Target directory..."));
     save_quick_btn_ = new wxButton(this, ID_SAVE_QUICK_BTN, _("Save"));
     save_quick_btn_->SetToolTip(_("Save to the target directory (Ctrl+S)"));
@@ -221,6 +245,7 @@ void MainFrame::Init() {
     toolbar_row->Add(open_btn, 0, wxALL, 4);
     toolbar_row->Add(recent_btn_, 0, wxTOP | wxBOTTOM | wxRIGHT, 4);
     toolbar_row->Add(input_label_, 1, wxALIGN_CENTER_VERTICAL | wxALL, 4);
+    toolbar_row->Add(mode_choice_, 0, wxALIGN_CENTER_VERTICAL | wxALL, 4);
     toolbar_row->Add(target_dir_btn_, 0, wxALL, 4);
     toolbar_row->Add(save_quick_btn_, 0, wxALL, 4);
     toolbar_row->Add(save_as_btn_, 0, wxALL, 4);
@@ -244,7 +269,7 @@ void MainFrame::Init() {
     src_col->Add(BuildPreviewHeader(_("Source"), source_view_, &source_zoom_label_), 0, wxEXPAND | wxBOTTOM, 2);
 
     auto* prev_col = new wxBoxSizer(wxVERTICAL);
-    prev_col->Add(BuildPreviewHeader(_("Amiga Preview (HAM6)"), preview_view_, &preview_zoom_label_), 0,
+    prev_col->Add(BuildPreviewHeader(_("Amiga Preview (HAM6)"), preview_view_, &preview_zoom_label_, &preview_title_), 0,
                   wxEXPAND | wxBOTTOM, 2);
 
     // Only meaningful for the decoded HAM6 result, not the source photo:
@@ -272,14 +297,7 @@ void MainFrame::Init() {
     preview_mode_->Append(_("Error map"));
     preview_mode_->Append(_("Original"));
     preview_mode_->SetSelection(0);
-    preview_mode_->SetToolTip(
-        _("What the preview shows: the decoded HAM6 result, a map of the HAM operation used for each pixel "
-          "(black = Select, red/green/blue = Modify R/G/B), an error map (brightness = distance from the "
-          "source image, white = 0.10 OKLab or more), or the original: the picture as the encoder received "
-          "it (cropped, scaled, color-corrected), at the size of the preview - the \"before\" to the HAM6 "
-          "\"after\", in the same place at the same zoom. F6 cycles through the views, F7 switches between "
-          "the original and what was shown before. The error map and the original are only available for "
-          "the single-frame preview, not while an animation plays."));
+    // Its tooltip depends on the mode: UpdateModeUi sets it.
 
     int interlace_row_height =
         std::max(interlace_scale_check_->GetBestSize().GetHeight(), preview_mode_->GetBestSize().GetHeight());
@@ -566,6 +584,8 @@ void MainFrame::Init() {
         UpdateSaveButtonLabels(on);
         StopAnimationPreview();
     });
+    params_->SetModeChangedCallback([this] { OnModeChanged(); });
+    OnModeChanged();  // the mode the saved settings were loaded with
     params_->SetPlayPreviewToggledCallback([this] { OnPlayPreviewToggled(); });
     params_->SetOptionsChangedCallback([this] { ScheduleAutoPreview(kAutoPreviewPauseMs); });
     params_->SetAnimationCompositionChangedCallback([this] { StopAnimationPreview(); });
@@ -648,6 +668,7 @@ void MainFrame::LoadImage(const wxString& path) {
     for (wxButton* b : transform_buttons_) b->Enable(true);
     last_preview_.reset();
     preview_mapping_.reset();
+    UpdateModeUi();
     UpdateInputLabel();
     params_->SetSourceSize(source_image_->width(), source_image_->height());
     source_view_->SetImage(ToWxImage(*source_image_));
@@ -1325,6 +1346,7 @@ void MainFrame::RunConversion() {
     if (!BeginJob(JobKind::Preview, _("Converting..."))) return;
 
     aic::ConversionOptions opts = MakeOptions();
+    const aic::DisplayMode mode = opts.display_mode;  // what this result is, whatever the controls say when it is done
     opts.keep_canvas = true;  // for the error-map view; animation frames deliberately do not keep theirs
     opts.quality_metrics = true;  // blurred error and SSIM for the status line (~50 ms at 320x256)
     const std::string input = ToUtf8(input_path_);
@@ -1342,7 +1364,7 @@ void MainFrame::RunConversion() {
             };
             *result = pipeline_.preview(input, opts);
         },
-        [this, result, mapping] {
+        [this, result, mapping, mode] {
             if (result->cancelled) {
                 SetStatus(_("Cancelled."));
                 return;
@@ -1357,26 +1379,45 @@ void MainFrame::RunConversion() {
             // the user's and must not start the next auto preview.
             handling_result_ = true;
             last_preview_ = std::move(*result);
-            params_->NotifyPaletteGenerated(last_preview_->frame.palette);
+            preview_display_mode_ = mode;
+            // Only HAM6 has one palette for the picture; the hires modes have one for every line.
+            if (!aic::is_hires_mode(mode)) params_->NotifyPaletteGenerated(last_preview_->frame.palette);
             handling_result_ = false;
+            UpdateModeUi();
             const bool geometry_changed = preview_mapping_ != mapping;
             preview_mapping_ = mapping;
             UpdatePreviewDisplay();  // keeps zoom and position when the picture has the size of the last one
             // A new crop, size or scaling puts the picture elsewhere on the canvas: the preview
             // takes its place from the source again. Otherwise the two still fit.
             if (geometry_changed) SyncLinkedView(source_view_);
-            const aic::QualityMetrics& qm = last_preview_->metrics;
-            SetStatus(wxString::Format(_("%dx%d  error=%.4f  blurred=%.4f  SSIM=%.3f  LACE=%s"),
-                                        last_preview_->frame.width, last_preview_->frame.height,
-                                        last_preview_->mean_oklab_error, qm.blurred_error, qm.ssim,
-                                        last_preview_->lace ? _("on") : _("off")));
+            SetStatus(PreviewStatusText(*last_preview_, mode));
         });
+}
+
+wxString MainFrame::PreviewStatusText(const aic::PreviewResult& result, aic::DisplayMode mode) const {
+    const aic::QualityMetrics& qm = result.metrics;
+    if (!aic::is_hires_mode(mode)) {
+        return wxString::Format(_("%dx%d  error=%.4f  blurred=%.4f  SSIM=%.3f  LACE=%s"), result.frame.width,
+                                result.frame.height, result.mean_oklab_error, qm.blurred_error, qm.ssim,
+                                result.lace ? _("on") : _("off"));
+    }
+    // The hires frame has no HAM6 frame: the size is the decoded picture's, and the colour counts come with it.
+    wxString text = wxString::Format(_("%dx%d  error=%.4f  blurred=%.4f  SSIM=%.3f  LACE=%s"), result.decoded.width(),
+                                     result.decoded.height(), result.mean_oklab_error, qm.blurred_error, qm.ssim,
+                                     result.lace ? _("on") : _("off"));
+    text += wxString::Format(_("  colors per line: max %d, mean %.1f"), result.hires_stats.max_colors_per_line,
+                             result.hires_stats.mean_colors_per_line);
+    if (mode == aic::DisplayMode::HiresMulticolor)
+        text += wxString::Format(_("  3-bitplane lines: %d  sprite pixels: %d"), result.hires_stats.planes3_lines,
+                                 result.hires_stats.sprite_pixels);
+    return text;
 }
 
 void MainFrame::SaveSingle(const wxString& output_path) {
     if (!BeginJob(JobKind::Save, _("Saving..."))) return;
 
     aic::ConversionOptions opts = MakeOptions();  // not const: the worker adds its progress callback to its copy
+    const aic::DisplayMode mode = opts.display_mode;
     const std::string input = ToUtf8(input_path_);
     const std::string output = ToUtf8(output_path);
     auto result = std::make_shared<aic::ConversionResult>();
@@ -1389,7 +1430,7 @@ void MainFrame::SaveSingle(const wxString& output_path) {
             };
             *result = pipeline_.convert(input, output, opts);
         },
-        [this, result, output_path] {
+        [this, result, output_path, mode] {
             if (result->cancelled) {
                 SetStatus(_("Saving cancelled."));
                 return;
@@ -1400,9 +1441,55 @@ void MainFrame::SaveSingle(const wxString& output_path) {
                 SetStatus(_("Saving failed."));
                 return;
             }
-            SetStatus(wxString::Format(_("Saved: %s (error=%.4f, LACE=%s)"), wxFileName(output_path).GetFullName(),
-                                        result->mean_oklab_error, result->lace ? _("on") : _("off")));
+            wxString details;
+            const wxString saved = SavedStatusText(*result, mode, wxFileName(output_path).GetFullName(), &details);
+            SetStatus(saved, details.IsEmpty() ? saved : saved + "\n" + details);
+            if (mode == aic::DisplayMode::HiresMulticolor && !hires_save_notice_shown_) {
+                // Once per session: the picture is in a file that nothing but a program written for it shows as meant.
+                hires_save_notice_shown_ = true;
+                wxMessageBox(
+                    _("The picture was saved as an IFF ILBM with extension chunks (HMCH, HMLN, HMSB, HMSP). A "
+                      "program written for them shows it as meant; any other viewer shows the colors each line "
+                      "starts with, and there is no such player yet.\n\nThe layout is described in "
+                      "docs/hires-multicolor-format.md.\n\nThis note is shown once per session."),
+                    _("Notice"), wxOK | wxICON_INFORMATION, this);
+            }
         });
+}
+
+wxString MainFrame::SavedStatusText(const aic::ConversionResult& result, aic::DisplayMode mode, const wxString& file,
+                                    wxString* details) const {
+    wxString text;
+    if (mode == aic::DisplayMode::DynamicHires) {
+        const aic::PchgInfo& p = result.pchg;
+        const bool too_many = p.max_changes > aic::kPchgPolicyMaxChanges;
+        const bool odd_lines = p.odd_laced_line_changes > 0;
+        // A warning comes right after the file name: the line is cut off at the window's width, and this is the
+        // part that matters. Strict PCHG is the remedy for both causes.
+        text = wxString::Format(_("Saved: %s"), file);
+        if (too_many || odd_lines) text += _("  Warning: PCHG beyond the specification (see Strict PCHG)");
+        text += wxString::Format(_("  (error=%.4f, LACE=%s)"), result.mean_oklab_error, result.lace ? _("on") : _("off"));
+        text += wxString::Format(_("  PCHG: %d palette changes on %d lines, at most %d on one line"), p.total_changes,
+                                 p.changed_lines, p.max_changes);
+        if (details) {
+            if (too_many)
+                *details += wxString::Format(_("The PCHG specification advises at most %d palette changes per line; this picture has up to %d, and most viewers cannot show more.\n"),
+                                             aic::kPchgPolicyMaxChanges, p.max_changes);
+            if (odd_lines)
+                *details += wxString::Format(_("The picture is interlaced and changes its palette on %d odd lines; PCHG only allows changes on even lines there. A program needs one Copper list per field to show it as meant.\n"),
+                                             p.odd_laced_line_changes);
+            if (too_many || odd_lines) *details += _("\"Strict PCHG\" keeps to the specification, at some cost in quality.");
+        }
+        return text;
+    }
+    text = wxString::Format(_("Saved: %s (error=%.4f, LACE=%s)"), file, result.mean_oklab_error,
+                            result.lace ? _("on") : _("off"));
+    if (mode == aic::DisplayMode::HiresMulticolor) {
+        text += _("  Extension chunks: only a program written for them shows it as meant");
+        if (details)
+            *details = _("The file is an IFF ILBM with extension chunks (HMCH, HMLN, HMSB, HMSP). Any other viewer shows the colors each line starts with; the layout is in docs/hires-multicolor-format.md.");
+    }
+    return text;
 }
 
 // --- Background job plumbing ------------------------------------------------
@@ -1476,7 +1563,10 @@ void MainFrame::UpdatePreviewDisplay() {
     // the normal decoded image rather than showing nothing.
     aic::Image map;
     switch (preview_mode_->GetSelection()) {
-        case 1: map = aic::make_ham_map(last_preview_->frame); break;
+        case 1:
+            map = aic::is_hires_mode(preview_display_mode_) ? aic::make_hires_map(last_preview_->hires_frame)
+                                                            : aic::make_ham_map(last_preview_->frame);
+            break;
         case 2: map = aic::make_error_map(last_preview_->canvas, last_preview_->decoded); break;
         case 3: map = last_preview_->canvas; break;  // what the encoder was given (empty during animation playback)
         default: break;
@@ -1497,8 +1587,16 @@ void MainFrame::UpdatePreviewDisplay() {
     // the DISPLAY instead (ImageView::SetVerticalSquash) keeps every
     // decoded pixel inspectable at full data fidelity while genuinely
     // rendering it half as tall as wide at any zoom level.
-    bool squash = interlace_scale_check_->GetValue() && last_preview_->lace;
-    preview_view_->SetVerticalSquash(squash ? 0.5 : 1.0);
+    //
+    // In the hires modes the box means the shape of the pixels instead: on a 4:3 screen a pixel of an
+    // interlaced 640x512 picture is about square, one of a non-interlaced 640x256 picture about twice as
+    // tall as wide, so that one is shown at double height (docs/hires-gui.md).
+    double vertical_factor = 1.0;
+    if (interlace_scale_check_->GetValue()) {
+        if (aic::is_hires_mode(preview_display_mode_)) vertical_factor = last_preview_->lace ? 1.0 : 2.0;
+        else vertical_factor = last_preview_->lace ? 0.5 : 1.0;
+    }
+    preview_view_->SetVerticalSquash(vertical_factor);
     // The same size as the picture shown before keeps its zoom and position: a new result, another
     // map of the same frame, or the original lands exactly where the eye was.
     preview_view_->SetImage(img, true);
@@ -1568,4 +1666,55 @@ void MainFrame::ToggleOriginalView() {
     UpdatePreviewDisplay();
 }
 
-void MainFrame::SetStatus(const wxString& text) { status_label_->SetLabel(text); }
+void MainFrame::SetStatus(const wxString& text, const wxString& tooltip) {
+    status_label_->SetLabel(text);
+    status_label_->SetToolTip(tooltip.IsEmpty() ? text : tooltip);
+}
+
+void MainFrame::OnModeChanged() {
+    const aic::DisplayMode mode = params_->GetMode();
+    mode_choice_->SetSelection(mode == aic::DisplayMode::DynamicHires ? 1 : mode == aic::DisplayMode::HiresMulticolor ? 2 : 0);
+    StopAnimationPreview();  // what plays is a HAM6 sequence
+    UpdateModeUi();
+    // The settings differ in height (the palette box is gone in the hires modes).
+    UpdateParamsPanelHeight();
+    Layout();
+}
+
+void MainFrame::UpdateModeUi() {
+    // What the picture on display is decides the words, so a HAM6 result does not turn into a "Structure
+    // map" before the next conversion; with no picture, the controls do.
+    const aic::DisplayMode mode = last_preview_ ? preview_display_mode_ : params_->GetMode();
+    const bool hires = aic::is_hires_mode(mode);
+    if (preview_title_) {
+        // The header has room for about 20 characters; the tooltip has the whole name.
+        preview_title_->SetLabel(mode == aic::DisplayMode::DynamicHires      ? _("Dynamic HiRes preview")
+                                 : mode == aic::DisplayMode::HiresMulticolor ? _("Multicolor preview")
+                                                                             : _("Amiga Preview (HAM6)"));
+        preview_title_->SetToolTip(mode == aic::DisplayMode::DynamicHires      ? _("Amiga Preview (Dynamic HiRes)")
+                                   : mode == aic::DisplayMode::HiresMulticolor ? _("Amiga Preview (Hires multicolor)")
+                                                                               : _("Amiga Preview (HAM6)"));
+    }
+    preview_mode_->SetString(1, hires ? _("Structure map") : _("HAM map"));
+    interlace_scale_check_->SetLabel(hires ? _("Simulate pixel shape") : _("Simulate interlace (half height)"));
+    interlace_scale_check_->SetToolTip(
+        hires ? _("Shows the picture with the pixel shape a 4:3 screen gives it: an interlaced picture as it is (its "
+                  "pixels are about square), a non-interlaced one at double height (its pixels are about twice as "
+                  "tall as wide).")
+              : wxString());
+    preview_mode_->SetToolTip(
+        hires ? _("What the preview shows: the picture as the Amiga will show it, a structure map (the picture dimmed, "
+                  "each line tinted: green = its palette differs from the line above in 1 to 7 registers, red = in "
+                  "more, blue = a line of 3 bitplanes, grey = no change; sprite pixels orange), an error map "
+                  "(brightness = distance from the source image, white = 0.10 OKLab or more), or the original: the "
+                  "picture as the encoder received it (cropped, scaled, color-corrected), at the size of the "
+                  "preview. F6 cycles through the views, F7 switches between the original and what was shown "
+                  "before.")
+              : _("What the preview shows: the decoded HAM6 result, a map of the HAM operation used for each pixel "
+                  "(black = Select, red/green/blue = Modify R/G/B), an error map (brightness = distance from the "
+                  "source image, white = 0.10 OKLab or more), or the original: the picture as the encoder received "
+                  "it (cropped, scaled, color-corrected), at the size of the preview - the \"before\" to the HAM6 "
+                  "\"after\", in the same place at the same zoom. F6 cycles through the views, F7 switches between "
+                  "the original and what was shown before. The error map and the original are only available for "
+                  "the single-frame preview, not while an animation plays."));
+}

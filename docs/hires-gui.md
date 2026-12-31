@@ -1,11 +1,39 @@
-# Hires modes in the GUI (draft)
+# Hires modes in the GUI
 
-Status: **draft for discussion on the branch `feature/hires-multicolor`; nothing of it is built.** It says which
-elements the GUI needs for Dynamic HiRes and hires multicolor, what each does, and what has to change in the
-code behind them. The numbers are measured; the proposals are marked as such, and the open questions are at the
-end.
+Status: **step 1 (conversion in the GUI, items 1 to 6 and 8) is built on the branch `feature/hires-multicolor`;
+step 2 ("View IFF", item 7) is not started.** The document began as a draft and now also records where the
+built version differs from it ("As built" below). The numbers are measured.
 
-## Where the GUI stands
+## As built (step 1)
+
+What differs from the draft that follows:
+
+* The **mode choice sits in the toolbar** (between the file name and "Target directory..."), not in the box
+  "Target resolution and mode": one more row there made the window too high for a 1000 pixel screen. Its
+  entries are "HAM6", "Dynamic HiRes (exp.)" and "Hires multicolor (exp.)"; the tooltip says what "exp." means.
+* The hires controls live in the **same box** as the HAM ones ("Conversion settings"); its content switches with
+  the mode, there is no separate "Hires settings" box.
+* The preview titles are short ("Amiga Preview (HAM6)", "Dynamic HiRes preview", "Multicolor preview"; the
+  header has room for about 20 characters) and the tooltip carries the full name. The title follows the picture
+  shown, not the mode choice, so a HAM6 preview stays labelled HAM6 until the next conversion.
+* The **Structure map** (`aic::make_hires_map()`, in `ham_maps.hpp`) is as proposed: the picture dimmed to 60 %,
+  a line tinted green when its palette differs from the one the line above left in 1 to 7 registers, red in
+  more than 7, blue for a 3-bitplane line, no tint for a line that changes nothing, sprite pixels orange. The
+  first line is compared with an all-black palette, like the PCHG writer does. Reload marks are not drawn.
+* The save status puts a PCHG warning right after the file name (the line is cut off at the window's width); the
+  rest, and the explanation, is in the tooltip. The one-time message after saving a hires multicolor file is
+  shown once per session.
+* "Save current settings" stores the mode and the hires settings (`Defaults/Mode`, `HiresResolutionPreset`,
+  `HiresCustomHeight`, `HiresOptimizePasses`, `HiresBlur`, `HiresSprites`, `HiresStrictPchg`); the HAM6 keys are
+  unchanged.
+* The German texts are in `de.po`.
+
+What was checked: the GUI was built (wxWidgets 3.2) and driven under Xvfb with `xdotool`, with screenshots, for
+all three modes (switching, preview, structure map, saving, the notice, German, restart with the saved
+settings). There are no automated GUI tests, the pixel shape factor is not yet seen on a real screen, and wxWidgets
+3.0 was not tried (the code keeps to what the existing GUI code already uses).
+
+## Where the GUI stood before step 1
 
 The GUI does not know the hires modes at all, and it cannot simply be given a new choice, because much of it
 rests on the HAM6 result:
@@ -46,7 +74,7 @@ Auto preview can stay as it is; a slow mode makes the pause before it starts mat
 
 ### 1. Mode choice
 
-A choice at the top of the box "Target resolution and mode": **HAM6** | **Dynamic HiRes (experimental)** |
+A choice (as built: in the toolbar, see above): **HAM6** | **Dynamic HiRes (experimental)** |
 **Hires multicolor (experimental)**. It changes four things:
 
 * the resolution presets (below);
@@ -67,8 +95,9 @@ mode, so the hires modes get a key of their own (`Defaults/HiresResolutionPreset
 
 ### 2. The settings box
 
-In a hires mode the box "HAM conversion settings" is replaced, in the same place, by **"Hires settings"**. The
-controls both boxes have stay the same objects, so what the user set carries over:
+In a hires mode the content of the box "HAM conversion settings" is replaced (as built: the same box, now titled
+"Conversion settings"). The controls the modes have in common stay the same objects, so what the user set carries
+over:
 
 | Control | HAM6 | Dynamic HiRes | Hires multicolor |
 |---|---|---|---|
@@ -162,23 +191,21 @@ regenerates the `.pot`; the German text goes into `de.po`.
 
 ## Steps, each its own commit with a delivery
 
-1. **Conversion in the GUI.** Items 1 to 6 and 8: the mode choice and the presets, the hires settings box, the
+1. **Conversion in the GUI (done).** Items 1 to 6 and 8: the mode choice and the presets, the hires settings box, the
    hidden HAM controls and palette box, the animation box off, mode-aware status line, preview title and pixel
    shape, saving with its message. `make_hires_map` is a separate small commit with a test (it needs
    nothing from the GUI).
-2. **"View IFF".** The PCHG reader with the parser moved from the tests, then the button and the view.
+2. **"View IFF" (not started).** The PCHG reader with the parser moved from the tests, then the button and the view.
 3. Later, not now: a visible fill colour, reload marks in the structure map, a HAM6 reader.
 
 The GUI has no automated tests; the CI builds it. To check each step I would build it here (wxWidgets 3.2 is
 installed), start it under Xvfb, drive it with `xdotool` and take screenshots with `import`, and report what I
 saw, including where a screenshot does not tell enough.
 
-## Open questions
+## Decisions (Olli, 22:33)
 
-1. **Order.** Conversion first, then "View IFF" (as above), or both in one go? One commit each is my proposal.
-2. **How to show saved Dynamic HiRes files.** A PCHG reader in the library (proposed; it also checks files of
-   other tools, within the limits above), or the new format as an option for Dynamic HiRes (about 5 % bigger
-   files, but then no PCHG file can be viewed)?
-3. **Structure map.** Worth the extra function, or leave the choice at three views in the hires modes?
-4. **The message on saving multicolor.** One-time dialog (proposed), or the status line only?
-5. **Remember the mode** with "Save current settings" (proposed), or always start in HAM6?
+1. **Order:** conversion first, then "View IFF", one commit each.
+2. **How to show saved Dynamic HiRes files:** a PCHG reader in the library (step 2).
+3. **Structure map:** yes, `make_hires_map()`.
+4. **The message on saving multicolor:** a one-time dialog per session.
+5. **Remember the mode** with "Save current settings".

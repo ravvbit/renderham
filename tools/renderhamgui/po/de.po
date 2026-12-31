@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: renderHAM 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 19:19+0100\n"
+"POT-Creation-Date: 2026-12-31 22:48+0100\n"
 "PO-Revision-Date: 2026-08-02 06:23+0000\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -17,7 +17,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: AboutDialog.cpp:8 MainFrame.cpp:369
+#: AboutDialog.cpp:8 MainFrame.cpp:387
 msgid "About"
 msgstr "Über"
 
@@ -99,7 +99,7 @@ msgstr "Quellbild horizontal / vertikal spiegeln"
 msgid "Add keyframe"
 msgstr "Keyframe hinzufügen"
 
-#: AboutDialog.cpp:57 MainFrame.cpp:1191
+#: AboutDialog.cpp:57 MainFrame.cpp:1212
 msgid "Quit"
 msgstr "Beenden"
 
@@ -135,91 +135,586 @@ msgstr "GIMP-Palette"
 msgid "All palette files"
 msgstr "Alle Palettendateien"
 
-#: MainFrame.cpp:175
+#: MainFrame.cpp:177
 msgid "Show at 100% (one picture pixel per screen pixel)"
 msgstr "Mit 100 % anzeigen (ein Bildpixel pro Bildschirmpixel)"
 
-#: MainFrame.cpp:176
+#: MainFrame.cpp:178
 msgid "Fit the whole picture into the window"
 msgstr "Das ganze Bild ins Fenster einpassen"
 
-#: MainFrame.cpp:177
+#: MainFrame.cpp:179
 msgid "Zoom out"
 msgstr "Verkleinern"
 
-#: MainFrame.cpp:178
+#: MainFrame.cpp:180
 msgid "Zoom in"
 msgstr "Vergrößern"
 
-#: MainFrame.cpp:207
+#: MainFrame.cpp:209
 msgid "Open..."
 msgstr "Oeffnen..."
 
-#: MainFrame.cpp:208
+#: MainFrame.cpp:210
 msgid "Open an image (Ctrl+O)"
 msgstr "Ein Bild öffnen (Strg+O)"
 
-#: MainFrame.cpp:209
+#: MainFrame.cpp:211
 msgid "Recent"
 msgstr "Zuletzt"
 
-#: MainFrame.cpp:210
+#: MainFrame.cpp:212
 msgid "Open one of the images opened before (Ctrl+Shift+O)"
 msgstr "Eines der zuletzt geöffneten Bilder öffnen (Strg+Umschalt+O)"
 
-#: MainFrame.cpp:213
+#: MainFrame.cpp:215
 msgid "(no file loaded - or drag an image here)"
 msgstr "(keine Datei geladen - oder Bild hierher ziehen)"
 
-#: MainFrame.cpp:216
+#: MainFrame.cpp:221
+msgid "HAM6"
+msgstr "HAM6"
+
+#: MainFrame.cpp:222
+msgid "Dynamic HiRes (exp.)"
+msgstr "Dynamic HiRes (exp.)"
+
+#: MainFrame.cpp:223
+msgid "Hires multicolor (exp.)"
+msgstr "Hires multicolor (exp.)"
+
+#: MainFrame.cpp:226
+msgid ""
+"Screen mode.\n"
+"HAM6: 320 pixels wide, 4096 colors through the hold-and-modify mode.\n"
+"Dynamic HiRes (exp. = experimental): 640 pixels wide, 16 colors of their own "
+"in every line, saved as an IFF ILBM with a PCHG chunk.\n"
+"Hires multicolor (exp. = experimental): 640 pixels wide, more than 16 colors "
+"per line without HAM, with lines of 3 bitplanes that reload a color every 32 "
+"pixels and four sprites per band. It is saved as an IFF ILBM with extension "
+"chunks that only a program written for them shows as meant; there is no "
+"player yet.\n"
+"The hires modes have no animation."
+msgstr ""
+"Bildschirmmodus.\n"
+"HAM6: 320 Pixel breit, 4096 Farben im Hold-and-Modify-Modus.\n"
+"Dynamic HiRes (exp. = experimentell): 640 Pixel breit, in jeder Zeile 16 "
+"eigene Farben, gespeichert als IFF ILBM mit PCHG-Chunk.\n"
+"Hires multicolor (exp. = experimentell): 640 Pixel breit, mehr als 16 Farben "
+"pro Zeile ohne HAM, mit Zeilen aus 3 Bitplanes, die alle 32 Pixel eine Farbe "
+"neu laden, und vier Sprites pro Band. Gespeichert als IFF ILBM mit "
+"Erweiterungs-Chunks, die nur ein dafür geschriebenes Programm so zeigt, wie "
+"es gedacht ist; einen Player gibt es noch nicht.\n"
+"Die Hires-Modi haben keine Animation."
+
+#: MainFrame.cpp:240
 msgid "Target directory..."
 msgstr "Zielverzeichnis..."
 
-#: MainFrame.cpp:217 MainFrame.cpp:750
+#: MainFrame.cpp:241 MainFrame.cpp:771
 msgid "Save"
 msgstr "Speichern"
 
-#: MainFrame.cpp:218
+#: MainFrame.cpp:242
 msgid "Save to the target directory (Ctrl+S)"
 msgstr "Im Zielverzeichnis speichern (Strg+S)"
 
-#: MainFrame.cpp:219 MainFrame.cpp:751
+#: MainFrame.cpp:243 MainFrame.cpp:772
 msgid "Save As..."
 msgstr "Speichern unter..."
 
-#: MainFrame.cpp:220
+#: MainFrame.cpp:244
 msgid "Save with a file picker (Ctrl+Shift+S)"
 msgstr "Mit Dateiauswahl speichern (Strg+Umschalt+S)"
 
-#: MainFrame.cpp:244
+#: MainFrame.cpp:269
 msgid "Source"
 msgstr "Quelle"
 
-#: MainFrame.cpp:247
+#: MainFrame.cpp:272 MainFrame.cpp:1693 MainFrame.cpp:1696
 msgid "Amiga Preview (HAM6)"
 msgstr "Amiga-Vorschau (HAM6)"
 
-#: MainFrame.cpp:263
+#: MainFrame.cpp:288 MainFrame.cpp:1699
 msgid "Simulate interlace (half height)"
 msgstr "Interlace simulieren (halbe Hoehe)"
 
-#: MainFrame.cpp:270
+#: MainFrame.cpp:295
 msgid "Preview"
 msgstr "Vorschau"
 
-#: MainFrame.cpp:271
+#: MainFrame.cpp:296 MainFrame.cpp:1698
 msgid "HAM map"
 msgstr "HAM-Karte"
 
-#: MainFrame.cpp:272
+#: MainFrame.cpp:297
 msgid "Error map"
 msgstr "Fehlerkarte"
 
-#: MainFrame.cpp:273
+#: MainFrame.cpp:298
 msgid "Original"
 msgstr "Original"
 
-#: MainFrame.cpp:276
+#: MainFrame.cpp:317
+msgid "Rotate the source 90 degrees to the left (Ctrl+L)"
+msgstr "Quellbild um 90 Grad nach links drehen (Strg+L)"
+
+#: MainFrame.cpp:318
+msgid "Rotate the source 90 degrees to the right (Ctrl+R)"
+msgstr "Quellbild um 90 Grad nach rechts drehen (Strg+R)"
+
+#: MainFrame.cpp:319
+msgid "Mirror the source left to right (Ctrl+Shift+H)"
+msgstr "Quellbild links/rechts spiegeln (Strg+Umschalt+H)"
+
+#: MainFrame.cpp:320
+msgid "Mirror the source top to bottom (Ctrl+Shift+V)"
+msgstr "Quellbild oben/unten spiegeln (Strg+Umschalt+V)"
+
+#: MainFrame.cpp:333
+msgid "Link zoom and pan"
+msgstr "Zoom und Position koppeln"
+
+#: MainFrame.cpp:335
+msgid ""
+"Zoom and pan the source and the preview together, so both always show the "
+"same part of the picture - the crop box and the scaling are taken into "
+"account, so a detail is in the same place in both views."
+msgstr ""
+"Quelle und Vorschau gemeinsam zoomen und verschieben, sodass beide immer "
+"denselben Bildausschnitt zeigen – Zuschnitt und Skalierung werden "
+"berücksichtigt, ein Detail liegt also in beiden Ansichten an derselben "
+"Stelle."
+
+#: MainFrame.cpp:367
+msgid "Save current settings"
+msgstr "Aktuelle Einstellungen speichern"
+
+#: MainFrame.cpp:368
+msgid "Settings..."
+msgstr "Einstellungen..."
+
+#: MainFrame.cpp:374
+msgid ""
+"After a conversion: error = mean OKLab distance per pixel (lower is better); "
+"blurred = the same after blurring both pictures a little (sigma 1.5 px), the "
+"way eye and monitor mix neighboring pixels - this one rewards dithering; "
+"SSIM = structural similarity of the lightness, 1 = identical (it sees dither "
+"noise as foreign structure, so dithering lowers it). The three do not add up "
+"to one score: compare conversions by the figure that matters for your "
+"picture."
+msgstr ""
+"Nach einer Konvertierung: error = mittlerer OKLab-Abstand pro Pixel (kleiner "
+"ist besser); blurred = derselbe Abstand, nachdem beide Bilder leicht "
+"weichgezeichnet wurden (Sigma 1,5 px), so wie Auge und Monitor benachbarte "
+"Pixel mischen – dieser Wert belohnt Dithering; SSIM = strukturelle "
+"Ähnlichkeit der Helligkeit, 1 = identisch (Dither-Rauschen zählt dabei als "
+"fremde Struktur, Dithering senkt den Wert also). Die drei ergeben keine "
+"gemeinsame Note: Konvertierungen am besten nach dem Wert vergleichen, der "
+"für das jeweilige Bild zählt."
+
+#: MainFrame.cpp:382
+msgid "Cancel"
+msgstr "Abbrechen"
+
+#: MainFrame.cpp:383
+msgid "Stop the running conversion (Esc)"
+msgstr "Die laufende Konvertierung stoppen (Esc)"
+
+#: MainFrame.cpp:486
+msgid "List of recent images cleared"
+msgstr "Liste der zuletzt geöffneten Bilder geleert"
+
+#: MainFrame.cpp:511
+msgid "Source rotated to the left"
+msgstr "Quellbild nach links gedreht"
+
+#: MainFrame.cpp:512
+msgid "Source rotated to the right"
+msgstr "Quellbild nach rechts gedreht"
+
+#: MainFrame.cpp:513
+msgid "Source mirrored left to right"
+msgstr "Quellbild links/rechts gespiegelt"
+
+#: MainFrame.cpp:514
+msgid "Source mirrored top to bottom"
+msgstr "Quellbild oben/unten gespiegelt"
+
+#: MainFrame.cpp:658
+#, c-format
+msgid "Failed to load: %s"
+msgstr "Laden fehlgeschlagen: %s"
+
+#: MainFrame.cpp:658 MainFrame.cpp:763 MainFrame.cpp:959 MainFrame.cpp:964
+#: MainFrame.cpp:977 MainFrame.cpp:1062 MainFrame.cpp:1374 MainFrame.cpp:1440
+#: ParameterPanel.cpp:1087 ParameterPanel.cpp:1127
+msgid "Error"
+msgstr "Fehler"
+
+#: MainFrame.cpp:677
+#, c-format
+msgid "Source: %dx%d"
+msgstr "Quelle: %dx%d"
+
+#: MainFrame.cpp:689
+msgid "Open Image"
+msgstr "Bild oeffnen"
+
+#: MainFrame.cpp:696
+#, c-format
+msgid "%s  (%dx%d)"
+msgstr "%s  (%dx%d)"
+
+#: MainFrame.cpp:748
+msgid "(no recent images)"
+msgstr "(keine zuletzt geöffneten Bilder)"
+
+#: MainFrame.cpp:753
+msgid "Clear list"
+msgstr "Liste leeren"
+
+#: MainFrame.cpp:763
+#, c-format
+msgid "The file no longer exists: %s"
+msgstr "Die Datei existiert nicht mehr: %s"
+
+#: MainFrame.cpp:771
+msgid "Export Animation"
+msgstr "Animation exportieren"
+
+#: MainFrame.cpp:772
+msgid "Export Animation As..."
+msgstr "Animation exportieren als..."
+
+#: MainFrame.cpp:864 MainFrame.cpp:1015
+msgid ""
+"Animation needs at least 2 keyframes - use \"Add keyframe\" in the Rendering "
+"box."
+msgstr ""
+"Die Animation benötigt mindestens 2 Keyframes – über \"Add keyframe\" im "
+"Bereich \"Rendering\" hinzufügen."
+
+#: MainFrame.cpp:865 MainFrame.cpp:1016 MainFrame.cpp:1141 MainFrame.cpp:1169
+#: MainFrame.cpp:1173 MainFrame.cpp:1296 MainFrame.cpp:1342 MainFrame.cpp:1455
+msgid "Notice"
+msgstr "Hinweis"
+
+#: MainFrame.cpp:868
+msgid "Generating animation..."
+msgstr "Animation wird erzeugt..."
+
+#: MainFrame.cpp:914
+#, c-format
+msgid "Generating animation: frame %d/%d..."
+msgstr "Animation wird erzeugt: Frame %d/%d..."
+
+#: MainFrame.cpp:940
+msgid "Writing animation file..."
+msgstr "Animationsdatei wird geschrieben..."
+
+#: MainFrame.cpp:957
+#, c-format
+msgid "Failed to write animation file: %s"
+msgstr "Animationsdatei konnte nicht geschrieben werden: %s"
+
+#: MainFrame.cpp:961
+#, c-format
+msgid "Failed to write frame %d: %s"
+msgstr "Frame %d konnte nicht geschrieben werden: %s"
+
+#: MainFrame.cpp:966 MainFrame.cpp:978
+msgid "Export failed."
+msgstr "Export fehlgeschlagen."
+
+#: MainFrame.cpp:970
+msgid "Export cancelled."
+msgstr "Export abgebrochen."
+
+#: MainFrame.cpp:974 MainFrame.cpp:1059
+#, c-format
+msgid "Animation frame %d failed: %s"
+msgstr "Animations-Frame %d fehlgeschlagen: %s"
+
+#: MainFrame.cpp:983
+#, c-format
+msgid "Animation exported: %d frames to %s.anim"
+msgstr "Animation exportiert: %d Frames nach %s.anim"
+
+#: MainFrame.cpp:985
+#, c-format
+msgid "Animation exported: %d frames to %s"
+msgstr "Animation exportiert: %d Frames nach %s"
+
+#: MainFrame.cpp:995 MainFrame.cpp:1055 MainFrame.cpp:1369
+msgid "Cancelled."
+msgstr "Abgebrochen."
+
+#: MainFrame.cpp:1019
+msgid "Building preview..."
+msgstr "Vorschau wird aufgebaut..."
+
+#: MainFrame.cpp:1046
+#, c-format
+msgid "Building preview: frame %d/%d..."
+msgstr "Vorschau wird erstellt: Bild %d/%d..."
+
+#: MainFrame.cpp:1063
+msgid "Preview failed."
+msgstr "Vorschau fehlgeschlagen."
+
+#: MainFrame.cpp:1081
+msgid "Playing animation preview..."
+msgstr "Animationsvorschau läuft..."
+
+#: MainFrame.cpp:1141 MainFrame.cpp:1169 MainFrame.cpp:1342
+msgid "Please open an image first."
+msgstr "Bitte zuerst ein Bild oeffnen."
+
+#: MainFrame.cpp:1144
+msgid "Save IFF As"
+msgstr "IFF speichern unter"
+
+#: MainFrame.cpp:1144
+msgid "Amiga IFF ILBM (*.iff)|*.iff"
+msgstr "Amiga IFF ILBM (*.iff)|*.iff"
+
+#: MainFrame.cpp:1157
+msgid "Select Target Directory"
+msgstr "Zielverzeichnis auswaehlen"
+
+#: MainFrame.cpp:1164
+#, c-format
+msgid "Target directory set: %s"
+msgstr "Zielverzeichnis festgelegt: %s"
+
+#: MainFrame.cpp:1173
+msgid "Please select a target directory first."
+msgstr "Bitte zuerst ein Zielverzeichnis auswaehlen."
+
+#: MainFrame.cpp:1192
+msgid "No target directory selected yet."
+msgstr "Noch kein Zielverzeichnis ausgewaehlt."
+
+#: MainFrame.cpp:1212
+msgid "An export is still running. Cancel it and quit?"
+msgstr "Es läuft noch ein Export. Abbrechen und beenden?"
+
+#: MainFrame.cpp:1257
+msgid "Current settings saved as defaults."
+msgstr "Aktuelle Einstellungen als Standard gespeichert."
+
+#: MainFrame.cpp:1294
+msgid ""
+"Could not restart automatically. Please restart the application manually for "
+"the new language to take effect."
+msgstr ""
+"Automatischer Neustart nicht moeglich. Bitte die Anwendung manuell neu "
+"starten, damit die neue Sprache wirksam wird."
+
+#: MainFrame.cpp:1346
+msgid "Converting..."
+msgstr "Konvertiere..."
+
+#: MainFrame.cpp:1373
+#, c-format
+msgid "Conversion failed: %s"
+msgstr "Konvertierung fehlgeschlagen: %s"
+
+#: MainFrame.cpp:1375
+msgid "Conversion failed."
+msgstr "Konvertierung fehlgeschlagen."
+
+#: MainFrame.cpp:1400 MainFrame.cpp:1405
+#, c-format
+msgid "%dx%d  error=%.4f  blurred=%.4f  SSIM=%.3f  LACE=%s"
+msgstr "%dx%d  Fehler=%.4f  weich=%.4f  SSIM=%.3f  LACE=%s"
+
+#: MainFrame.cpp:1402 MainFrame.cpp:1407 MainFrame.cpp:1471 MainFrame.cpp:1486
+msgid "on"
+msgstr "an"
+
+#: MainFrame.cpp:1402 MainFrame.cpp:1407 MainFrame.cpp:1471 MainFrame.cpp:1486
+msgid "off"
+msgstr "aus"
+
+#: MainFrame.cpp:1408
+#, c-format
+msgid "  colors per line: max %d, mean %.1f"
+msgstr "  Farben pro Zeile: max. %d, Mittel %.1f"
+
+#: MainFrame.cpp:1411
+#, c-format
+msgid "  3-bitplane lines: %d  sprite pixels: %d"
+msgstr "  3-Bitplane-Zeilen: %d  Sprite-Pixel: %d"
+
+#: MainFrame.cpp:1417
+msgid "Saving..."
+msgstr "Speichere..."
+
+#: MainFrame.cpp:1435
+msgid "Saving cancelled."
+msgstr "Speichern abgebrochen."
+
+#: MainFrame.cpp:1439
+#, c-format
+msgid "Failed to save: %s"
+msgstr "Speichern fehlgeschlagen: %s"
+
+#: MainFrame.cpp:1441
+msgid "Saving failed."
+msgstr "Speichern fehlgeschlagen."
+
+#: MainFrame.cpp:1451
+msgid ""
+"The picture was saved as an IFF ILBM with extension chunks (HMCH, HMLN, "
+"HMSB, HMSP). A program written for them shows it as meant; any other viewer "
+"shows the colors each line starts with, and there is no such player yet.\n"
+"\n"
+"The layout is described in docs/hires-multicolor-format.md.\n"
+"\n"
+"This note is shown once per session."
+msgstr ""
+"Das Bild wurde als IFF ILBM mit Erweiterungs-Chunks (HMCH, HMLN, HMSB, HMSP) "
+"gespeichert. Ein dafür geschriebenes Programm zeigt es so, wie es gedacht "
+"ist; jeder andere Viewer zeigt die Farben, mit denen jede Zeile beginnt, und "
+"einen solchen Player gibt es noch nicht.\n"
+"\n"
+"Der Aufbau ist in docs/hires-multicolor-format.md beschrieben.\n"
+"\n"
+"Dieser Hinweis erscheint einmal pro Sitzung."
+
+#: MainFrame.cpp:1469
+#, c-format
+msgid "Saved: %s"
+msgstr "Gespeichert: %s"
+
+#: MainFrame.cpp:1470
+msgid "  Warning: PCHG beyond the specification (see Strict PCHG)"
+msgstr "  Warnung: PCHG über die Spezifikation hinaus (siehe Strict PCHG)"
+
+#: MainFrame.cpp:1471
+#, c-format
+msgid "  (error=%.4f, LACE=%s)"
+msgstr "  (Fehler=%.4f, LACE=%s)"
+
+#: MainFrame.cpp:1472
+#, c-format
+msgid "  PCHG: %d palette changes on %d lines, at most %d on one line"
+msgstr "  PCHG: %d Palettenwechsel in %d Zeilen, höchstens %d in einer Zeile"
+
+#: MainFrame.cpp:1476
+#, c-format
+msgid ""
+"The PCHG specification advises at most %d palette changes per line; this "
+"picture has up to %d, and most viewers cannot show more.\n"
+msgstr ""
+"Die PCHG-Spezifikation rät zu höchstens %d Palettenwechseln pro Zeile; "
+"dieses Bild hat bis zu %d, und die meisten Viewer können nicht mehr "
+"darstellen.\n"
+
+#: MainFrame.cpp:1479
+#, c-format
+msgid ""
+"The picture is interlaced and changes its palette on %d odd lines; PCHG only "
+"allows changes on even lines there. A program needs one Copper list per "
+"field to show it as meant.\n"
+msgstr ""
+"Das Bild ist interlaced und wechselt die Palette in %d ungeraden Zeilen; "
+"PCHG erlaubt dort nur Wechsel in geraden Zeilen. Ein Programm braucht je "
+"Halbbild eine eigene Copper-Liste, um es wie gedacht zu zeigen.\n"
+
+#: MainFrame.cpp:1481
+msgid "\"Strict PCHG\" keeps to the specification, at some cost in quality."
+msgstr ""
+"\"Strict PCHG\" hält die Spezifikation ein, auf Kosten von etwas Qualität."
+
+#: MainFrame.cpp:1485
+#, c-format
+msgid "Saved: %s (error=%.4f, LACE=%s)"
+msgstr "Gespeichert: %s (Fehler=%.4f, LACE=%s)"
+
+#: MainFrame.cpp:1488
+msgid "  Extension chunks: only a program written for them shows it as meant"
+msgstr ""
+"  Erweiterungs-Chunks: nur ein dafür geschriebenes Programm zeigt es wie "
+"gedacht"
+
+#: MainFrame.cpp:1490
+msgid ""
+"The file is an IFF ILBM with extension chunks (HMCH, HMLN, HMSB, HMSP). Any "
+"other viewer shows the colors each line starts with; the layout is in docs/"
+"hires-multicolor-format.md."
+msgstr ""
+"Die Datei ist ein IFF ILBM mit Erweiterungs-Chunks (HMCH, HMLN, HMSB, HMSP). "
+"Jeder andere Viewer zeigt die Farben, mit denen jede Zeile beginnt; der "
+"Aufbau steht in docs/hires-multicolor-format.md."
+
+#: MainFrame.cpp:1499
+msgid "Export running - Esc cancels it."
+msgstr "Export läuft - Esc bricht ihn ab."
+
+#: MainFrame.cpp:1552
+msgid "Cancelling..."
+msgstr "Breche ab..."
+
+#: MainFrame.cpp:1691
+msgid "Dynamic HiRes preview"
+msgstr "Dynamic-HiRes-Vorschau"
+
+#: MainFrame.cpp:1692
+msgid "Multicolor preview"
+msgstr "Multicolor-Vorschau"
+
+#: MainFrame.cpp:1694
+msgid "Amiga Preview (Dynamic HiRes)"
+msgstr "Amiga-Vorschau (Dynamic HiRes)"
+
+#: MainFrame.cpp:1695
+msgid "Amiga Preview (Hires multicolor)"
+msgstr "Amiga-Vorschau (Hires multicolor)"
+
+#: MainFrame.cpp:1698
+msgid "Structure map"
+msgstr "Strukturkarte"
+
+#: MainFrame.cpp:1699
+msgid "Simulate pixel shape"
+msgstr "Pixelform simulieren"
+
+#: MainFrame.cpp:1701
+msgid ""
+"Shows the picture with the pixel shape a 4:3 screen gives it: an interlaced "
+"picture as it is (its pixels are about square), a non-interlaced one at "
+"double height (its pixels are about twice as tall as wide)."
+msgstr ""
+"Zeigt das Bild mit der Pixelform, die ein 4:3-Bildschirm ihm gibt: ein "
+"Interlace-Bild so, wie es ist (seine Pixel sind etwa quadratisch), ein Bild "
+"ohne Interlace in doppelter Höhe (seine Pixel sind etwa doppelt so hoch wie "
+"breit)."
+
+#: MainFrame.cpp:1706
+msgid ""
+"What the preview shows: the picture as the Amiga will show it, a structure "
+"map (the picture dimmed, each line tinted: green = its palette differs from "
+"the line above in 1 to 7 registers, red = in more, blue = a line of 3 "
+"bitplanes, grey = no change; sprite pixels orange), an error map (brightness "
+"= distance from the source image, white = 0.10 OKLab or more), or the "
+"original: the picture as the encoder received it (cropped, scaled, color-"
+"corrected), at the size of the preview. F6 cycles through the views, F7 "
+"switches between the original and what was shown before."
+msgstr ""
+"Was die Vorschau zeigt: das Bild, wie der Amiga es zeigen wird, eine "
+"Strukturkarte (das Bild abgedunkelt, jede Zeile getönt: grün = ihre Palette "
+"weicht von der Zeile darüber in 1 bis 7 Registern ab, rot = in mehr, blau = "
+"eine Zeile aus 3 Bitplanes, grau = keine Änderung; Sprite-Pixel orange), "
+"eine Fehlerkarte (Helligkeit = Abstand zum Quellbild, weiß = 0,10 OKLab oder "
+"mehr) oder das Original: das Bild, wie der Encoder es erhalten hat "
+"(zugeschnitten, skaliert, farbkorrigiert), in der Größe der Vorschau. F6 "
+"schaltet durch die Ansichten, F7 wechselt zwischen dem Original und dem, was "
+"vorher gezeigt wurde."
+
+#: MainFrame.cpp:1713
 msgid ""
 "What the preview shows: the decoded HAM6 result, a map of the HAM operation "
 "used for each pixel (black = Select, red/green/blue = Modify R/G/B), an "
@@ -240,319 +735,6 @@ msgstr ""
 "schaltet durch die Ansichten, F7 wechselt zwischen dem Original und der "
 "zuvor gezeigten Ansicht. Fehlerkarte und Original gibt es nur für die "
 "Einzelbild-Vorschau, nicht während eine Animation läuft."
-
-#: MainFrame.cpp:299
-msgid "Rotate the source 90 degrees to the left (Ctrl+L)"
-msgstr "Quellbild um 90 Grad nach links drehen (Strg+L)"
-
-#: MainFrame.cpp:300
-msgid "Rotate the source 90 degrees to the right (Ctrl+R)"
-msgstr "Quellbild um 90 Grad nach rechts drehen (Strg+R)"
-
-#: MainFrame.cpp:301
-msgid "Mirror the source left to right (Ctrl+Shift+H)"
-msgstr "Quellbild links/rechts spiegeln (Strg+Umschalt+H)"
-
-#: MainFrame.cpp:302
-msgid "Mirror the source top to bottom (Ctrl+Shift+V)"
-msgstr "Quellbild oben/unten spiegeln (Strg+Umschalt+V)"
-
-#: MainFrame.cpp:315
-msgid "Link zoom and pan"
-msgstr "Zoom und Position koppeln"
-
-#: MainFrame.cpp:317
-msgid ""
-"Zoom and pan the source and the preview together, so both always show the "
-"same part of the picture - the crop box and the scaling are taken into "
-"account, so a detail is in the same place in both views."
-msgstr ""
-"Quelle und Vorschau gemeinsam zoomen und verschieben, sodass beide immer "
-"denselben Bildausschnitt zeigen – Zuschnitt und Skalierung werden "
-"berücksichtigt, ein Detail liegt also in beiden Ansichten an derselben "
-"Stelle."
-
-#: MainFrame.cpp:349
-msgid "Save current settings"
-msgstr "Aktuelle Einstellungen speichern"
-
-#: MainFrame.cpp:350
-msgid "Settings..."
-msgstr "Einstellungen..."
-
-#: MainFrame.cpp:356
-msgid ""
-"After a conversion: error = mean OKLab distance per pixel (lower is better); "
-"blurred = the same after blurring both pictures a little (sigma 1.5 px), the "
-"way eye and monitor mix neighboring pixels - this one rewards dithering; "
-"SSIM = structural similarity of the lightness, 1 = identical (it sees dither "
-"noise as foreign structure, so dithering lowers it). The three do not add up "
-"to one score: compare conversions by the figure that matters for your "
-"picture."
-msgstr ""
-"Nach einer Konvertierung: error = mittlerer OKLab-Abstand pro Pixel (kleiner "
-"ist besser); blurred = derselbe Abstand, nachdem beide Bilder leicht "
-"weichgezeichnet wurden (Sigma 1,5 px), so wie Auge und Monitor benachbarte "
-"Pixel mischen – dieser Wert belohnt Dithering; SSIM = strukturelle "
-"Ähnlichkeit der Helligkeit, 1 = identisch (Dither-Rauschen zählt dabei als "
-"fremde Struktur, Dithering senkt den Wert also). Die drei ergeben keine "
-"gemeinsame Note: Konvertierungen am besten nach dem Wert vergleichen, der "
-"für das jeweilige Bild zählt."
-
-#: MainFrame.cpp:364
-msgid "Cancel"
-msgstr "Abbrechen"
-
-#: MainFrame.cpp:365
-msgid "Stop the running conversion (Esc)"
-msgstr "Die laufende Konvertierung stoppen (Esc)"
-
-#: MainFrame.cpp:468
-msgid "List of recent images cleared"
-msgstr "Liste der zuletzt geöffneten Bilder geleert"
-
-#: MainFrame.cpp:493
-msgid "Source rotated to the left"
-msgstr "Quellbild nach links gedreht"
-
-#: MainFrame.cpp:494
-msgid "Source rotated to the right"
-msgstr "Quellbild nach rechts gedreht"
-
-#: MainFrame.cpp:495
-msgid "Source mirrored left to right"
-msgstr "Quellbild links/rechts gespiegelt"
-
-#: MainFrame.cpp:496
-msgid "Source mirrored top to bottom"
-msgstr "Quellbild oben/unten gespiegelt"
-
-#: MainFrame.cpp:638
-#, c-format
-msgid "Failed to load: %s"
-msgstr "Laden fehlgeschlagen: %s"
-
-#: MainFrame.cpp:638 MainFrame.cpp:742 MainFrame.cpp:938 MainFrame.cpp:943
-#: MainFrame.cpp:956 MainFrame.cpp:1041 MainFrame.cpp:1352 MainFrame.cpp:1399
-#: ParameterPanel.cpp:943 ParameterPanel.cpp:983
-msgid "Error"
-msgstr "Fehler"
-
-#: MainFrame.cpp:656
-#, c-format
-msgid "Source: %dx%d"
-msgstr "Quelle: %dx%d"
-
-#: MainFrame.cpp:668
-msgid "Open Image"
-msgstr "Bild oeffnen"
-
-#: MainFrame.cpp:675
-#, c-format
-msgid "%s  (%dx%d)"
-msgstr "%s  (%dx%d)"
-
-#: MainFrame.cpp:727
-msgid "(no recent images)"
-msgstr "(keine zuletzt geöffneten Bilder)"
-
-#: MainFrame.cpp:732
-msgid "Clear list"
-msgstr "Liste leeren"
-
-#: MainFrame.cpp:742
-#, c-format
-msgid "The file no longer exists: %s"
-msgstr "Die Datei existiert nicht mehr: %s"
-
-#: MainFrame.cpp:750
-msgid "Export Animation"
-msgstr "Animation exportieren"
-
-#: MainFrame.cpp:751
-msgid "Export Animation As..."
-msgstr "Animation exportieren als..."
-
-#: MainFrame.cpp:843 MainFrame.cpp:994
-msgid ""
-"Animation needs at least 2 keyframes - use \"Add keyframe\" in the Rendering "
-"box."
-msgstr ""
-"Die Animation benötigt mindestens 2 Keyframes – über \"Add keyframe\" im "
-"Bereich \"Rendering\" hinzufügen."
-
-#: MainFrame.cpp:844 MainFrame.cpp:995 MainFrame.cpp:1120 MainFrame.cpp:1148
-#: MainFrame.cpp:1152 MainFrame.cpp:1275 MainFrame.cpp:1321
-msgid "Notice"
-msgstr "Hinweis"
-
-#: MainFrame.cpp:847
-msgid "Generating animation..."
-msgstr "Animation wird erzeugt..."
-
-#: MainFrame.cpp:893
-#, c-format
-msgid "Generating animation: frame %d/%d..."
-msgstr "Animation wird erzeugt: Frame %d/%d..."
-
-#: MainFrame.cpp:919
-msgid "Writing animation file..."
-msgstr "Animationsdatei wird geschrieben..."
-
-#: MainFrame.cpp:936
-#, c-format
-msgid "Failed to write animation file: %s"
-msgstr "Animationsdatei konnte nicht geschrieben werden: %s"
-
-#: MainFrame.cpp:940
-#, c-format
-msgid "Failed to write frame %d: %s"
-msgstr "Frame %d konnte nicht geschrieben werden: %s"
-
-#: MainFrame.cpp:945 MainFrame.cpp:957
-msgid "Export failed."
-msgstr "Export fehlgeschlagen."
-
-#: MainFrame.cpp:949
-msgid "Export cancelled."
-msgstr "Export abgebrochen."
-
-#: MainFrame.cpp:953 MainFrame.cpp:1038
-#, c-format
-msgid "Animation frame %d failed: %s"
-msgstr "Animations-Frame %d fehlgeschlagen: %s"
-
-#: MainFrame.cpp:962
-#, c-format
-msgid "Animation exported: %d frames to %s.anim"
-msgstr "Animation exportiert: %d Frames nach %s.anim"
-
-#: MainFrame.cpp:964
-#, c-format
-msgid "Animation exported: %d frames to %s"
-msgstr "Animation exportiert: %d Frames nach %s"
-
-#: MainFrame.cpp:974 MainFrame.cpp:1034 MainFrame.cpp:1347
-msgid "Cancelled."
-msgstr "Abgebrochen."
-
-#: MainFrame.cpp:998
-msgid "Building preview..."
-msgstr "Vorschau wird aufgebaut..."
-
-#: MainFrame.cpp:1025
-#, c-format
-msgid "Building preview: frame %d/%d..."
-msgstr "Vorschau wird erstellt: Bild %d/%d..."
-
-#: MainFrame.cpp:1042
-msgid "Preview failed."
-msgstr "Vorschau fehlgeschlagen."
-
-#: MainFrame.cpp:1060
-msgid "Playing animation preview..."
-msgstr "Animationsvorschau läuft..."
-
-#: MainFrame.cpp:1120 MainFrame.cpp:1148 MainFrame.cpp:1321
-msgid "Please open an image first."
-msgstr "Bitte zuerst ein Bild oeffnen."
-
-#: MainFrame.cpp:1123
-msgid "Save IFF As"
-msgstr "IFF speichern unter"
-
-#: MainFrame.cpp:1123
-msgid "Amiga IFF ILBM (*.iff)|*.iff"
-msgstr "Amiga IFF ILBM (*.iff)|*.iff"
-
-#: MainFrame.cpp:1136
-msgid "Select Target Directory"
-msgstr "Zielverzeichnis auswaehlen"
-
-#: MainFrame.cpp:1143
-#, c-format
-msgid "Target directory set: %s"
-msgstr "Zielverzeichnis festgelegt: %s"
-
-#: MainFrame.cpp:1152
-msgid "Please select a target directory first."
-msgstr "Bitte zuerst ein Zielverzeichnis auswaehlen."
-
-#: MainFrame.cpp:1171
-msgid "No target directory selected yet."
-msgstr "Noch kein Zielverzeichnis ausgewaehlt."
-
-#: MainFrame.cpp:1191
-msgid "An export is still running. Cancel it and quit?"
-msgstr "Es läuft noch ein Export. Abbrechen und beenden?"
-
-#: MainFrame.cpp:1236
-msgid "Current settings saved as defaults."
-msgstr "Aktuelle Einstellungen als Standard gespeichert."
-
-#: MainFrame.cpp:1273
-msgid ""
-"Could not restart automatically. Please restart the application manually for "
-"the new language to take effect."
-msgstr ""
-"Automatischer Neustart nicht moeglich. Bitte die Anwendung manuell neu "
-"starten, damit die neue Sprache wirksam wird."
-
-#: MainFrame.cpp:1325
-msgid "Converting..."
-msgstr "Konvertiere..."
-
-#: MainFrame.cpp:1351
-#, c-format
-msgid "Conversion failed: %s"
-msgstr "Konvertierung fehlgeschlagen: %s"
-
-#: MainFrame.cpp:1353
-msgid "Conversion failed."
-msgstr "Konvertierung fehlgeschlagen."
-
-#: MainFrame.cpp:1369
-#, c-format
-msgid "%dx%d  error=%.4f  blurred=%.4f  SSIM=%.3f  LACE=%s"
-msgstr "%dx%d  Fehler=%.4f  weich=%.4f  SSIM=%.3f  LACE=%s"
-
-#: MainFrame.cpp:1372 MainFrame.cpp:1404
-msgid "on"
-msgstr "an"
-
-#: MainFrame.cpp:1372 MainFrame.cpp:1404
-msgid "off"
-msgstr "aus"
-
-#: MainFrame.cpp:1377
-msgid "Saving..."
-msgstr "Speichere..."
-
-#: MainFrame.cpp:1394
-msgid "Saving cancelled."
-msgstr "Speichern abgebrochen."
-
-#: MainFrame.cpp:1398
-#, c-format
-msgid "Failed to save: %s"
-msgstr "Speichern fehlgeschlagen: %s"
-
-#: MainFrame.cpp:1400
-msgid "Saving failed."
-msgstr "Speichern fehlgeschlagen."
-
-#: MainFrame.cpp:1403
-#, c-format
-msgid "Saved: %s (error=%.4f, LACE=%s)"
-msgstr "Gespeichert: %s (Fehler=%.4f, LACE=%s)"
-
-#: MainFrame.cpp:1412
-msgid "Export running - Esc cancels it."
-msgstr "Export läuft - Esc bricht ihn ab."
-
-#: MainFrame.cpp:1465
-msgid "Cancelling..."
-msgstr "Breche ab..."
 
 #: ParameterPanel.cpp:42
 msgid "Fast"
@@ -590,51 +772,67 @@ msgstr "320 x 400 (NTSC, Interlace)"
 msgid "352 x 480 (NTSC, interlaced, overscan)"
 msgstr "352 x 480 (NTSC, Interlace, Overscan)"
 
-#: ParameterPanel.cpp:110
+#: ParameterPanel.cpp:110 ParameterPanel.cpp:120
 msgid "Custom..."
 msgstr "Benutzerdefiniert..."
 
-#: ParameterPanel.cpp:128
+#: ParameterPanel.cpp:116
+msgid "640 x 512 (PAL, interlaced)"
+msgstr "640 x 512 (PAL, Interlace)"
+
+#: ParameterPanel.cpp:117
+msgid "640 x 400 (NTSC, interlaced)"
+msgstr "640 x 400 (NTSC, Interlace)"
+
+#: ParameterPanel.cpp:118
+msgid "640 x 256 (PAL, tall pixels)"
+msgstr "640 x 256 (PAL, hohe Pixel)"
+
+#: ParameterPanel.cpp:119
+msgid "640 x 200 (NTSC, tall pixels)"
+msgstr "640 x 200 (NTSC, hohe Pixel)"
+
+#: ParameterPanel.cpp:139
 msgid "NTSC (8:5)"
 msgstr "NTSC (8:5)"
 
-#: ParameterPanel.cpp:129
+#: ParameterPanel.cpp:140
 msgid "PAL (5:4)"
 msgstr "PAL (5:4)"
 
-#: ParameterPanel.cpp:171
+#: ParameterPanel.cpp:184
 msgid "Crop (before scaling)"
 msgstr "Zuschnitt (vor dem Skalieren)"
 
-#: ParameterPanel.cpp:175
+#: ParameterPanel.cpp:188
 msgid "Enable crop"
 msgstr "Zuschnitt aktivieren"
 
-#: ParameterPanel.cpp:176
+#: ParameterPanel.cpp:189
 msgid "Pixels"
 msgstr "Pixel"
 
-#: ParameterPanel.cpp:178
+#: ParameterPanel.cpp:191
 msgid "Percent"
 msgstr "Prozent"
 
-#: ParameterPanel.cpp:195
+#: ParameterPanel.cpp:208
 msgid "Width"
 msgstr "Breite"
 
-#: ParameterPanel.cpp:196
+#: ParameterPanel.cpp:209
 msgid "Height"
 msgstr "Hoehe"
 
-#: ParameterPanel.cpp:202
+#: ParameterPanel.cpp:215
 msgid "Lock aspect ratio"
 msgstr "Seitenverhaeltnis sperren"
 
-#: ParameterPanel.cpp:211
+#: ParameterPanel.cpp:224
 msgid "Integer scaling only"
 msgstr "Nur ganzzahlige Skalierung"
 
-#: ParameterPanel.cpp:213
+#: ParameterPanel.cpp:226
 msgid ""
 "The width of the crop box is always a whole multiple of the target width and "
 "its height a whole multiple of the target height (1x, 2x, 3x ...), so every "
@@ -650,42 +848,42 @@ msgstr ""
 "\"Seitenverhaeltnis sperren\" gilt für beide derselbe Faktor, und der "
 "Zuschnitt hat das Seitenverhältnis der Zielauflösung. Die Einheit ist Pixel."
 
-#: ParameterPanel.cpp:241
+#: ParameterPanel.cpp:254
 msgid "Rendering"
 msgstr "Rendering"
 
-#: ParameterPanel.cpp:244
+#: ParameterPanel.cpp:257
 msgid "Enable animation"
 msgstr "Animation aktivieren"
 
-#: ParameterPanel.cpp:245
+#: ParameterPanel.cpp:258 ParameterPanel.cpp:948
 msgid "Requires \"Enable crop\" above to also be checked"
 msgstr "Erfordert, dass \"Enable crop\" oben ebenfalls aktiviert ist"
 
-#: ParameterPanel.cpp:256
+#: ParameterPanel.cpp:269
 msgid "Add keyframe: capture the current crop as a new keyframe (Ctrl+K)"
 msgstr ""
 "Keyframe hinzufügen: aktuellen Zuschnitt als neues Keyframe übernehmen "
 "(Strg+K)"
 
-#: ParameterPanel.cpp:260
+#: ParameterPanel.cpp:273
 msgid "Remove the selected keyframe"
 msgstr "Das ausgewählte Keyframe entfernen"
 
-#: ParameterPanel.cpp:267
+#: ParameterPanel.cpp:280
 msgid "Frames between keyframes"
 msgstr "Frames zwischen Keyframes"
 
-#: ParameterPanel.cpp:275
+#: ParameterPanel.cpp:288
 msgid "Playback speed"
 msgstr "Wiedergabe-Tempo"
 
-#: ParameterPanel.cpp:278
+#: ParameterPanel.cpp:291
 #, c-format
 msgid "%d fps"
 msgstr "%d fps"
 
-#: ParameterPanel.cpp:281
+#: ParameterPanel.cpp:294
 msgid ""
 "How fast the animation plays: in the preview here, and in an exported Anim-"
 "File (stored as one frame every 60/fps jiffies of 1/60 s). Numbered single "
@@ -697,31 +895,31 @@ msgstr ""
 "1/60 s). Nummerierte Einzelbilder haben kein Tempo. Angeboten werden nur "
 "Geschwindigkeiten, die 60 teilen, weil eine ANIM in 1/60 s zählt."
 
-#: ParameterPanel.cpp:290
+#: ParameterPanel.cpp:303
 msgid "Single images"
 msgstr "Einzelbilder"
 
-#: ParameterPanel.cpp:290
+#: ParameterPanel.cpp:303
 msgid "Anim-File"
 msgstr "Anim-Datei"
 
-#: ParameterPanel.cpp:292
+#: ParameterPanel.cpp:305
 msgid "Export format"
 msgstr "Exportformat"
 
-#: ParameterPanel.cpp:305 ParameterPanel.cpp:1072
+#: ParameterPanel.cpp:318 ParameterPanel.cpp:1216
 msgid "Show HAM preview"
 msgstr "HAM-Vorschau anzeigen"
 
-#: ParameterPanel.cpp:311
+#: ParameterPanel.cpp:324
 msgid "Loop: start again from the beginning when the preview reaches the end"
 msgstr "Wiederholen: am Ende der Vorschau wieder von vorn beginnen"
 
-#: ParameterPanel.cpp:315
+#: ParameterPanel.cpp:328
 msgid "Back and forth: play forwards, then backwards, and so on"
 msgstr "Hin und her: vorwärts abspielen, dann rückwärts, und so weiter"
 
-#: ParameterPanel.cpp:323
+#: ParameterPanel.cpp:336
 msgid ""
 "Auto preview: convert again by itself whenever a setting changes, after a "
 "short pause without further changes (the newest request wins; a conversion "
@@ -732,51 +930,51 @@ msgstr ""
 "Anforderung gewinnt; eine noch laufende Konvertierung wird ersetzt). Nicht "
 "für Animationen verfügbar."
 
-#: ParameterPanel.cpp:352
+#: ParameterPanel.cpp:365
 msgid "Target resolution and mode"
 msgstr "Zielaufloesung und Modus"
 
-#: ParameterPanel.cpp:365
+#: ParameterPanel.cpp:378
 msgid "W:"
 msgstr "B:"
 
-#: ParameterPanel.cpp:367
+#: ParameterPanel.cpp:380
 msgid "H:"
 msgstr "H:"
 
-#: ParameterPanel.cpp:372
+#: ParameterPanel.cpp:385
 msgid "Fit (letterbox)"
 msgstr "Fit (Letterbox)"
 
-#: ParameterPanel.cpp:372
+#: ParameterPanel.cpp:385
 msgid "Fill (crop)"
 msgstr "Fill (Crop)"
 
-#: ParameterPanel.cpp:372
+#: ParameterPanel.cpp:385
 msgid "Stretch"
 msgstr "Stretch"
 
-#: ParameterPanel.cpp:373
+#: ParameterPanel.cpp:386
 msgid "Scaling mode"
 msgstr "Skalierungsmodus"
 
-#: ParameterPanel.cpp:379
+#: ParameterPanel.cpp:392
 msgid "Pixel aspect ratio"
 msgstr "Pixel-Seitenverhaeltnis"
 
-#: ParameterPanel.cpp:398
+#: ParameterPanel.cpp:411 ParameterPanel.cpp:924
 msgid "HAM conversion settings"
 msgstr "HAM-Konvertierungseinstellungen"
 
-#: ParameterPanel.cpp:407
+#: ParameterPanel.cpp:421
 msgid "Quality profile"
 msgstr "Qualitätsprofil"
 
-#: ParameterPanel.cpp:411
+#: ParameterPanel.cpp:425
 msgid "Custom"
 msgstr "Benutzerdefiniert"
 
-#: ParameterPanel.cpp:413
+#: ParameterPanel.cpp:427
 msgid ""
 "Sets the palette quantizer, the refinement passes and the lookahead below in "
 "one go.\n"
@@ -800,11 +998,11 @@ msgstr ""
 "Benutzerdefiniert. Ausgegraut, solange die Palette gesperrt ist, weil "
 "Quantizer und Durchläufe dann keine Wirkung haben."
 
-#: ParameterPanel.cpp:430
+#: ParameterPanel.cpp:445
 msgid "Dithering"
 msgstr "Dithering"
 
-#: ParameterPanel.cpp:446
+#: ParameterPanel.cpp:461
 msgid ""
 "Dither strength: with the error-diffusion ditherers the share of each "
 "pixel's error that is passed on to its neighbors, with the ordered ones "
@@ -816,29 +1014,47 @@ msgstr ""
 "(Bayer, Blue Noise, Schachbrettmuster) die Stärke des Musters. Ohne "
 "Dithering nicht verfügbar."
 
-#: ParameterPanel.cpp:456
+#: ParameterPanel.cpp:471
 msgid "Palette quantizer"
 msgstr "Palette-Quantizer"
 
-#: ParameterPanel.cpp:464
+#: ParameterPanel.cpp:479
 msgid "Color focus"
 msgstr "Farbfokus"
 
-#: ParameterPanel.cpp:482 ParameterPanel.cpp:819 ParameterPanel.cpp:844
-#: ParameterPanel.cpp:1433
+#: ParameterPanel.cpp:502 ParameterPanel.cpp:963 ParameterPanel.cpp:988
+#: ParameterPanel.cpp:1604
 #, c-format
 msgid "Refinement: %d passes"
 msgstr "Verfeinerung: %d Durchläufe"
 
-#: ParameterPanel.cpp:483
+#: ParameterPanel.cpp:503
 msgid "Chroma <-> Luminance: 1.00"
 msgstr "Farbe <-> Helligkeit: 1.00"
 
-#: ParameterPanel.cpp:494
+#: ParameterPanel.cpp:506 ParameterPanel.cpp:957
+#, c-format
+msgid "Optimiser: %d passes"
+msgstr "Optimierer: %d Durchläufe"
+
+#: ParameterPanel.cpp:509
+msgid ""
+"Rounds of the optimiser that improves the whole picture after the encoder: "
+"it moves single pixels and refines the colors of every line and of the "
+"sprites, judging the picture after a small blur. 0 = off. More rounds give a "
+"better picture and take longer; beyond 4 the gain is small."
+msgstr ""
+"Durchläufe des Optimierers, der das ganze Bild nach dem Encoder verbessert: "
+"Er verschiebt einzelne Pixel und verfeinert die Farben jeder Zeile und der "
+"Sprites, wobei er das Bild nach einer leichten Unschärfe beurteilt. 0 = aus. "
+"Mehr Durchläufe geben ein besseres Bild und dauern länger; über 4 hinaus ist "
+"der Gewinn klein."
+
+#: ParameterPanel.cpp:525
 msgid "Allow Modify at line start"
 msgstr "Modify am Zeilenanfang erlauben"
 
-#: ParameterPanel.cpp:496
+#: ParameterPanel.cpp:527
 msgid ""
 "Lets a scanline start with a Modify of the border color (palette color 0), "
 "as the ILBM specification allows. Slightly better quality at the left edge, "
@@ -851,16 +1067,16 @@ msgstr ""
 "ilbmtoppm von netpbm), zeigen diese Pixel falsch an. Kein Unterschied, wenn "
 "Farbe 0 schwarz ist."
 
-#: ParameterPanel.cpp:504
+#: ParameterPanel.cpp:535
 msgid "Lookahead: off"
 msgstr "Lookahead: aus"
 
-#: ParameterPanel.cpp:505
+#: ParameterPanel.cpp:536
 #, c-format
 msgid "Lookahead: %d pixels"
 msgstr "Lookahead: %d Pixel"
 
-#: ParameterPanel.cpp:508
+#: ParameterPanel.cpp:539
 msgid ""
 "Looks several pixels ahead when choosing each HAM operation, so that a color "
 "change can start before an edge instead of after it. Less smearing at edges "
@@ -875,151 +1091,211 @@ msgstr ""
 "aus, weil jede Vorschau dadurch langsamer wird. Auch Animationen dauern "
 "entsprechend länger."
 
-#: ParameterPanel.cpp:538
+#: ParameterPanel.cpp:553 ParameterPanel.cpp:958
+#, c-format
+msgid "Blur: %s px"
+msgstr "Unschärfe: %s px"
+
+#: ParameterPanel.cpp:556
+msgid ""
+"The blur the optimiser works for, in pixels: the picture is judged after "
+"this much blur, as a screen blurs it. Small (0.5): sharp, little dither "
+"noise, right for a flat panel. 1.0 and more: more dithering, for a CRT. No "
+"effect without optimiser passes."
+msgstr ""
+"Die Unschärfe, für die der Optimierer arbeitet, in Pixeln: Das Bild wird "
+"nach dieser Unschärfe beurteilt, wie ein Bildschirm es verwischt. Klein "
+"(0,5): scharf, wenig Dithering-Rauschen, richtig für ein Flachbild. 1,0 und "
+"mehr: mehr Dithering, für eine Röhre. Ohne Optimierer-Durchläufe ohne "
+"Wirkung."
+
+#: ParameterPanel.cpp:561
+msgid "Use sprites"
+msgstr "Sprites verwenden"
+
+#: ParameterPanel.cpp:564
+msgid ""
+"Four attached sprites per band of 8 raster lines (15 more colors, low "
+"resolution) where the playfield is worst. Off only to see what they add."
+msgstr ""
+"Vier verbundene Sprites pro Band aus 8 Rasterzeilen (15 weitere Farben, "
+"niedrige Auflösung) dort, wo das Playfield am schlechtesten ist. Nur zum "
+"Vergleich ausschalten."
+
+#: ParameterPanel.cpp:566
+msgid "Strict PCHG"
+msgstr "Strict PCHG"
+
+#: ParameterPanel.cpp:568
+msgid ""
+"Keep the palettes within what the PCHG file format allows, so that a viewer "
+"that follows its specification can show the saved picture: at most 7 "
+"registers change from one line to the next and, in an interlaced picture, "
+"two lines in a row share a palette. Costs some quality."
+msgstr ""
+"Die Paletten innerhalb dessen halten, was das PCHG-Dateiformat erlaubt, "
+"damit ein Viewer, der seine Spezifikation befolgt, das gespeicherte Bild "
+"zeigen kann: höchstens 7 Register ändern sich von einer Zeile zur nächsten "
+"und in einem Interlace-Bild teilen sich zwei aufeinanderfolgende Zeilen eine "
+"Palette. Kostet etwas Qualität."
+
+#: ParameterPanel.cpp:599
 msgid "Target color correction"
 msgstr "Ziel-Farbkorrektur"
 
-#: ParameterPanel.cpp:548
+#: ParameterPanel.cpp:609
 msgid "Brightness: 0.00"
 msgstr "Helligkeit: 0.00"
 
-#: ParameterPanel.cpp:549
+#: ParameterPanel.cpp:610
 msgid "Contrast: 1.00"
 msgstr "Kontrast: 1.00"
 
-#: ParameterPanel.cpp:563
+#: ParameterPanel.cpp:624
 msgid ""
 "Reset brightness, contrast, gamma and saturation to their neutral values"
 msgstr ""
 "Helligkeit, Kontrast, Gamma und Sättigung auf ihre neutralen Werte "
 "zurücksetzen"
 
-#: ParameterPanel.cpp:566
+#: ParameterPanel.cpp:627
 msgid "Gamma: 1.00"
 msgstr "Gamma: 1.00"
 
-#: ParameterPanel.cpp:567
+#: ParameterPanel.cpp:628
 msgid "Saturation: 1.00"
 msgstr "Saettigung: 1.00"
 
-#: ParameterPanel.cpp:596
+#: ParameterPanel.cpp:657
 msgid "Palette"
 msgstr "Palette"
 
-#: ParameterPanel.cpp:599
+#: ParameterPanel.cpp:661
 msgid "Load palette..."
 msgstr "Palette laden..."
 
-#: ParameterPanel.cpp:600
+#: ParameterPanel.cpp:662
 msgid "Save palette..."
 msgstr "Palette speichern..."
 
-#: ParameterPanel.cpp:607
+#: ParameterPanel.cpp:669
 msgid "Lock current palette"
 msgstr "Aktuelle Palette sperren"
 
-#: ParameterPanel.cpp:625
+#: ParameterPanel.cpp:687
 #, c-format
 msgid "Color %d"
 msgstr "Farbe %d"
 
-#: ParameterPanel.cpp:632
+#: ParameterPanel.cpp:694
 msgid "Lock color 0 (Amiga background)"
 msgstr "Farbe 0 sperren (Amiga-Hintergrund)"
 
-#: ParameterPanel.cpp:649
+#: ParameterPanel.cpp:711
 msgid "Output"
 msgstr "Ausgabe"
 
-#: ParameterPanel.cpp:651
+#: ParameterPanel.cpp:713
 msgid "ByteRun1 compression"
 msgstr "ByteRun1-Kompression"
 
-#: ParameterPanel.cpp:655
+#: ParameterPanel.cpp:717
 msgid "Automatic"
 msgstr "Automatisch"
 
-#: ParameterPanel.cpp:655
+#: ParameterPanel.cpp:717
 msgid "On"
 msgstr "Ein"
 
-#: ParameterPanel.cpp:655
+#: ParameterPanel.cpp:717
 msgid "Off"
 msgstr "Aus"
 
-#: ParameterPanel.cpp:656
+#: ParameterPanel.cpp:718
 msgid "Interlace flag"
 msgstr "Interlace-Flag"
 
-#: ParameterPanel.cpp:869 ParameterPanel.cpp:1439
+#: ParameterPanel.cpp:924
+msgid "Conversion settings"
+msgstr "Konvertierungseinstellungen"
+
+#: ParameterPanel.cpp:947
+msgid "The hires modes have no animation"
+msgstr "Die Hires-Modi haben keine Animation"
+
+#: ParameterPanel.cpp:1013 ParameterPanel.cpp:1610
 #, c-format
 msgid "Chroma <-> Luminance: %s"
 msgstr "Farbe <-> Helligkeit: %s"
 
-#: ParameterPanel.cpp:903 ParameterPanel.cpp:929 ParameterPanel.cpp:1443
+#: ParameterPanel.cpp:1047 ParameterPanel.cpp:1073 ParameterPanel.cpp:1614
 #, c-format
 msgid "Brightness: %s"
 msgstr "Helligkeit: %s"
 
-#: ParameterPanel.cpp:908 ParameterPanel.cpp:930 ParameterPanel.cpp:1447
+#: ParameterPanel.cpp:1052 ParameterPanel.cpp:1074 ParameterPanel.cpp:1618
 #, c-format
 msgid "Contrast: %s"
 msgstr "Kontrast: %s"
 
-#: ParameterPanel.cpp:913 ParameterPanel.cpp:931 ParameterPanel.cpp:1451
+#: ParameterPanel.cpp:1057 ParameterPanel.cpp:1075 ParameterPanel.cpp:1622
 #, c-format
 msgid "Gamma: %s"
 msgstr "Gamma: %s"
 
-#: ParameterPanel.cpp:918 ParameterPanel.cpp:932 ParameterPanel.cpp:1455
+#: ParameterPanel.cpp:1062 ParameterPanel.cpp:1076 ParameterPanel.cpp:1626
 #, c-format
 msgid "Saturation: %s"
 msgstr "Saettigung: %s"
 
-#: ParameterPanel.cpp:937
+#: ParameterPanel.cpp:1081
 msgid "Load Palette"
 msgstr "Palette laden"
 
-#: ParameterPanel.cpp:943
+#: ParameterPanel.cpp:1087
 #, c-format
 msgid "Failed to load palette: %s"
 msgstr "Palette konnte nicht geladen werden: %s"
 
-#: ParameterPanel.cpp:957 ParameterPanel.cpp:963
+#: ParameterPanel.cpp:1101 ParameterPanel.cpp:1107
 msgid "Save Palette As"
 msgstr "Palette speichern unter"
 
-#: ParameterPanel.cpp:963
+#: ParameterPanel.cpp:1107
 #, c-format
 msgid "%s already exists. Replace it?"
 msgstr "%s existiert bereits. Ersetzen?"
 
-#: ParameterPanel.cpp:983
+#: ParameterPanel.cpp:1127
 #, c-format
 msgid "Failed to save palette: %s"
 msgstr "Palette konnte nicht gespeichert werden: %s"
 
-#: ParameterPanel.cpp:1072
+#: ParameterPanel.cpp:1216
 msgid "Play preview"
 msgstr "Vorschau abspielen"
 
-#: ParameterPanel.cpp:1073
+#: ParameterPanel.cpp:1216
+msgid "Show preview"
+msgstr "Vorschau anzeigen"
+
+#: ParameterPanel.cpp:1217
 msgid "Play the animation preview (F5)"
 msgstr "Animationsvorschau abspielen (F5)"
 
-#: ParameterPanel.cpp:1074
+#: ParameterPanel.cpp:1218
 msgid "Convert and show a single-frame preview (F5)"
 msgstr "Konvertieren und Einzelbild-Vorschau anzeigen (F5)"
 
-#: ParameterPanel.cpp:1095
+#: ParameterPanel.cpp:1239
 msgid "Stop preview"
 msgstr "Vorschau stoppen"
 
-#: ParameterPanel.cpp:1096
+#: ParameterPanel.cpp:1240
 msgid "Stop the animation preview (F5)"
 msgstr "Animationsvorschau stoppen (F5)"
 
-#: ParameterPanel.cpp:1106 ParameterPanel.cpp:1146
+#: ParameterPanel.cpp:1250 ParameterPanel.cpp:1290
 #, c-format
 msgid "Keyframe %d"
 msgstr "Keyframe %d"
