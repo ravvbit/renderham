@@ -151,6 +151,10 @@ void print_usage(const char* prog) {
         "                            modes: width 640, defaults 640x480; most options of the HAM6\n"
         "                            encoder, such as the quantizer, have no effect there. Without\n"
         "                            -o, --preview is required\n"
+        "      --strict-pchg         With --mode dynamic-hires: keep the palettes within what the\n"
+        "                            PCHG file format allows: at most 7 palette changes per line,\n"
+        "                            and in an interlaced picture one palette for each pair of\n"
+        "                            lines (changes on even lines only). Costs some quality\n"
         "      --preview <path.png>  Also write a decoded PNG preview\n"
         "      --ham-map <path.png>  Also write a map of the HAM operation used per pixel\n"
         "                            (black = Select, red/green/blue = Modify R/G/B)\n"
@@ -371,6 +375,8 @@ int main(int argc, char** argv) {
             opts.lace = true;
         } else if (a == "--no-lace") {
             opts.lace = false;
+        } else if (a == "--strict-pchg") {
+            opts.strict_pchg = true;
         } else if (a == "--mode" && need_arg(i, argc, a.c_str())) {
             std::string m = argv[++i];
             if (m == "ham6") opts.display_mode = aic::DisplayMode::Ham6;
@@ -448,7 +454,8 @@ int main(int argc, char** argv) {
         std::cout << ")\n";
         if (!output_path.empty()) {
             std::cout << "PCHG: " << pchg.total_changes << " palette changes on " << pchg.changed_lines
-                      << " lines, at most " << pchg.max_changes << " on one line\n";
+                      << " lines, at most " << pchg.max_changes << " on one line"
+                      << (opts.strict_pchg ? " (within the limits of the specification)" : "") << "\n";
             if (pchg.max_changes > aic::kPchgPolicyMaxChanges)
                 std::cerr << "warning: up to " << pchg.max_changes << " palette changes per line; the PCHG specification "
                           << "advises at most " << aic::kPchgPolicyMaxChanges << " and says most viewers cannot show more. "

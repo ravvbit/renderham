@@ -11,6 +11,8 @@
 //      "Dynamic HiRes" level: 16 of 4096 colours per line.
 //   2. The line is dithered with the same error diffusers as the HAM6 encoder, choosing among its
 //      16 colours.
+// Optionally the palettes are kept within what the PCHG file format allows (max_changes_per_line,
+// line_group), see HiresEncoderOptions.
 // Colours reloaded in the middle of a line and sprites are the next steps.
 
 #include <functional>
@@ -33,6 +35,13 @@ struct HiresEncoderOptions {
     bool common_background = true;
     // Lines on each side of a line whose pixels also shape its palette (0 = the line alone).
     int window_radius = 3;
+    // At most this many registers may change their colour from one palette to the next (0 = no
+    // limit). The registers that gain the most are the ones that change. 7 is what the PCHG
+    // specification allows.
+    int max_changes_per_line = 0;
+    // This many lines in a row share one palette (1 = every line has its own). 2 keeps the
+    // changes on the even lines of an interlaced picture, which is all that PCHG allows.
+    int line_group = 1;
     // Called once per line with the fraction done; false stops the conversion (OperationCancelled,
     // declared in ham6_encoder.hpp).
     std::function<bool(float fraction)> progress;

@@ -44,6 +44,13 @@ inline bool is_hires_mode(DisplayMode m) { return m == DisplayMode::DynamicHires
 struct ConversionOptions {
     DisplayMode display_mode = DisplayMode::Ham6;
 
+    // DisplayMode::DynamicHires only: keep the palettes within what the PCHG file format allows, so
+    // that a viewer that follows its specification can show the saved picture: at most
+    // kPchgPolicyMaxChanges (7) registers change from one line to the next and, in an interlaced
+    // picture, two lines in a row share a palette (changes on even lines only). The preview shows
+    // the result; it costs some quality.
+    bool strict_pchg = false;
+
     // Applied first, before any scaling, if set.
     std::optional<CropSpec> crop;
 

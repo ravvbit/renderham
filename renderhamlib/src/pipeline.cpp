@@ -74,6 +74,8 @@ std::string validate_options(const ConversionOptions& o) {
         return range_message("lookahead beam", kMinBeam, kMaxBeam);
     if (o.palette_refinement_iterations < 0 || o.palette_refinement_iterations > kMaxPaletteIterations)
         return range_message("palette refinement iterations", 0, kMaxPaletteIterations);
+    if (o.strict_pchg && o.display_mode != DisplayMode::DynamicHires)
+        return "strict PCHG only applies to the Dynamic HiRes mode";
     if (is_hires_mode(o.display_mode)) {
         if (o.target_width != kHiresWidth)
             return "the hires modes need a target width of " + std::to_string(kHiresWidth);
@@ -168,6 +170,11 @@ PreviewResult ConversionPipeline::preview_source(const Image& source, const Conv
         hires_opts.weights.chroma = options.chroma_weight;
         hires_opts.common_background = options.display_mode == DisplayMode::HiresMulticolor;
         hires_opts.progress = options.progress;
+        const bool hires_lace = options.lace.has_value() ? *options.lace : (canvas.height() >= 400);
+        if (options.strict_pchg) {
+            hires_opts.max_changes_per_line = kPchgPolicyMaxChanges;
+            hires_opts.line_group = hires_lace ? 2 : 1;
+        }
         if (options.progress && !options.progress(0.f)) {
             result.cancelled = true;
             result.error_message = "cancelled";
@@ -183,7 +190,7 @@ PreviewResult ConversionPipeline::preview_source(const Image& source, const Conv
         result.hires_stats = hires_stats(result.hires_frame);
         result.decoded = decode_hires(result.hires_frame);
         if (options.keep_canvas) result.canvas = canvas;
-        result.lace = options.lace.has_value() ? *options.lace : (result.hires_frame.height >= 400);
+        result.lace = hires_lace;
         finish_preview(canvas, options, &result);
         result.success = true;
         return result;

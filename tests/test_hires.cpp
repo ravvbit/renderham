@@ -75,6 +75,23 @@ HiresFrame encode(const Image& img, const char* ditherer = "floyd-steinberg",
     return HiresEncoder(*diffuser, o).encode(img);
 }
 
+HiresFrame encode_limited(const Image& img, int max_changes, int line_group, bool common_background = false) {
+    auto diffuser = Registry<IErrorDiffuser>::instance().create("floyd-steinberg");
+    HiresEncoderOptions o;
+    o.common_background = common_background;
+    o.max_changes_per_line = max_changes;
+    o.line_group = line_group;
+    return HiresEncoder(*diffuser, o).encode(img);
+}
+
+// How many registers differ between line y and the line above it.
+int register_changes(const HiresFrame& f, int y) {
+    int n = 0;
+    for (int c = 0; c < 16; ++c)
+        if (!(f.lines[static_cast<size_t>(y)].colors[static_cast<size_t>(c)] == f.lines[static_cast<size_t>(y - 1)].colors[static_cast<size_t>(c)])) ++n;
+    return n;
+}
+
 void test_decode_and_stats() {
     std::printf("decode and statistics\n");
     HiresFrame f;
@@ -213,6 +230,7 @@ struct ParsedIlbm {
     int p_compression = -1, p_flags = -1, p_start = 0, p_lines = 0, p_changed = 0, p_min = 0, p_max = 0, p_maxchg = 0;
     uint32_t p_total = 0;
     int parsed_changed = 0, parsed_max = 0, parsed_total = 0;
+    std::vector<int> change_lines;  // the lines that have changes in PCHG
 };
 
 ParsedIlbm parse_ilbm(const std::string& path) {
@@ -308,6 +326,7 @@ ParsedIlbm parse_ilbm(const std::string& path) {
                 const int reg = (w >> 12) + (k >= n16 ? 16 : 0);
                 changes[static_cast<size_t>(line)].push_back({reg, static_cast<uint16_t>(w & 0x0fff)});
             }
+            r.change_lines.push_back(line);
             r.parsed_max = std::max(r.parsed_max, n16 + n32);
             r.parsed_total += n16 + n32;
         }
@@ -415,6 +434,79 @@ void test_pchg_file() {
     }
 }
 
+void test_strict_pchg() {
+    std::printf("strict PCHG (change budget, line groups)\n");
+    const Image img = banded_picture(640, 96);
+    const HiresFrame free_frame = encode(img, "floyd-steinberg", nullptr, false);
+    const HiresFrame s1 = encode_limited(img, 7, 1);
+    bool within = true, valid = true;
+    int worst = 0;
+    for (int y = 1; y < s1.height; ++y) {
+        const int n = register_changes(s1, y);
+        worst = std::max(worst, n);
+        if (n > 7) within = false;
+    }
+    for (int y = 0; y < s1.height; ++y)
+        for (int x = 0; x < s1.width; ++x)
+            if (s1.pixels[static_cast<size_t>(y) * s1.width + x] >= 16) valid = false;
+    check(within, "no line changes more than 7 registers (most: " + std::to_string(worst) + ")");
+    check(valid && hires_stats(s1).max_colors_per_line <= 16, "indices below 16, at most 16 colours per line");
+    int free_worst = 0;
+    for (int y = 1; y < free_frame.height; ++y) free_worst = std::max(free_worst, register_changes(free_frame, y));
+    check(free_worst > 7, "the same picture needs more than 7 without the limit (" + std::to_string(free_worst) + ")");
+    const double e_free = mean_error(img, free_frame), e_strict = mean_error(img, s1);
+    check(e_strict < 0.08, "the error stays small (" + std::to_string(e_strict) + " against " + std::to_string(e_free) + " free)");
+    check(encode_limited(img, 7, 1).pixels == s1.pixels, "deterministic");
+
+    // a limit that can never bind (16 registers) costs next to nothing; the colours of the next line
+    // start from the colours really on screen, so it is not bit for bit the unlimited result
+    const double e16 = mean_error(img, encode_limited(img, 16, 1));
+    check(e16 <= e_free * 1.05 + 0.001, "a limit of 16 is as good as none (" + std::to_string(e16) + " against " + std::to_string(e_free) + ")");
+
+    // interlaced: two lines share a palette, so changes happen on even lines only
+    const HiresFrame s2 = encode_limited(img, 7, 2);
+    bool pairs = true, even_only = true, within2 = true;
+    for (int y = 1; y < s2.height; ++y) {
+        const int n = register_changes(s2, y);
+        if (y % 2 == 1 && n != 0) pairs = false;
+        if (y % 2 == 1 && n != 0) even_only = false;
+        if (n > 7) within2 = false;
+    }
+    check(pairs && even_only, "lines 2k and 2k+1 share one palette");
+    check(within2, "and no more than 7 registers change between pairs");
+    check(mean_error(img, s2) < 0.09, "the error stays small with line pairs (" + std::to_string(mean_error(img, s2)) + ")");
+
+    // an odd number of lines: the last group has one line
+    const Image odd = banded_picture(640, 33);
+    const HiresFrame so = encode_limited(odd, 7, 2);
+    check(so.height == 33 && hires_stats(so).max_colors_per_line <= 16, "an odd number of lines works with line pairs");
+
+    // with a common register 0 (multicolor) it holds too
+    const HiresFrame sc = encode_limited(img, 7, 1, /*common_background=*/true);
+    bool bg_ok = true;
+    for (const HiresLine& line : sc.lines) if (!(line.colors[0] == sc.background)) bg_ok = false;
+    check(bg_ok, "register 0 stays the background colour with a change budget");
+
+    // through the file: PCHG's own figures and lines
+    const std::string dir = RENDERHAM_TMPDIR;
+    for (const bool lace : {false, true}) {
+        const HiresFrame f = lace ? s2 : s1;
+        IlbmWriteOptions o;
+        o.lace = lace;
+        PchgInfo info;
+        std::string err;
+        const std::string path = dir + (lace ? "/strict_lace.iff" : "/strict.iff");
+        check(write_hires_pchg_ilbm(f, path, o, &err, &info), std::string("strict file written (") + (lace ? "interlaced" : "not interlaced") + ") " + err);
+        const ParsedIlbm p = parse_ilbm(path);
+        check(p.ok && same_picture(p, f), "and it shows the encoded picture");
+        check(info.max_changes <= kPchgPolicyMaxChanges && p.p_maxchg <= kPchgPolicyMaxChanges, "MaxChanges is within the policy (" + std::to_string(p.p_maxchg) + ")");
+        check(info.odd_laced_line_changes == 0, "no changes on odd lines");
+        bool even = true;
+        if (lace) for (int line : p.change_lines) if (line % 2 != 0) even = false;
+        check(even, "every line with changes is even in the interlaced file");
+    }
+}
+
 void test_flat_and_cancel() {
     std::printf("flat picture, ditherers, cancel\n");
     const RGBf c{0.8f, 0.3f, 0.5f};
@@ -511,6 +603,25 @@ void test_pipeline() {
           "an interlaced Dynamic HiRes picture is saved with LACE and odd-line changes counted");
     check(same_picture(lp, pipeline.preview(src_png, dyn_lace).hires_frame), "and shows the previewed frame");
 
+    // strict PCHG through the pipeline: within the limits, also when interlace is forced
+    for (const bool lace : {false, true}) {
+        ConversionOptions st = dyn_save;
+        st.strict_pchg = true;
+        st.lace = lace;
+        const std::string st_iff = std::string(RENDERHAM_TMPDIR) + "/hires_strict.iff";
+        ConversionResult sr = pipeline.convert(src_png, st_iff, st);
+        const ParsedIlbm sp = parse_ilbm(st_iff);
+        check(sr.success && sp.ok && sr.pchg.max_changes <= kPchgPolicyMaxChanges && sr.pchg.odd_laced_line_changes == 0,
+              std::string("strict PCHG via convert(), ") + (lace ? "interlaced" : "not interlaced") + ": within the limits");
+        check(same_picture(sp, pipeline.preview(src_png, st).hires_frame), "and the file is the previewed frame");
+    }
+    ConversionOptions bad_strict = o;  // hires multicolor
+    bad_strict.strict_pchg = true;
+    check(!validate_options(bad_strict).empty(), "strict PCHG is refused for hires multicolor");
+    bad_strict.display_mode = DisplayMode::Ham6;
+    bad_strict.target_width = 320;
+    check(!validate_options(bad_strict).empty(), "and for HAM6");
+
     // an unwritable path fails cleanly
     ConversionResult br = pipeline.convert(src_png, std::string(RENDERHAM_TMPDIR) + "/no-such-dir/x.iff", dyn_save);
     check(!br.success && br.error_message.find("failed to write") != std::string::npos, "an unwritable path is reported");
@@ -551,6 +662,17 @@ void test_cli() {
 
     rc = run("--mode hires-multicolor -i \"" + in + "\"", &out);
     check(rc == 1 && out.find("--preview") != std::string::npos, "without --preview it refuses");
+    {
+        const std::string strict_iff = std::string(RENDERHAM_TMPDIR) + "/cli_strict.iff";
+        std::filesystem::remove(strict_iff);
+        rc = run("--mode dynamic-hires --strict-pchg -i \"" + in + "\" -o \"" + strict_iff + "\" --height 64 --fit stretch", &out);
+        check(rc == 0 && out.find("within the limits") != std::string::npos && out.find("warning") == std::string::npos,
+              "--strict-pchg saves without a warning");
+        const ParsedIlbm sp = parse_ilbm(strict_iff);
+        check(sp.ok && sp.p_maxchg <= 7, "and the file keeps to 7 changes per line");
+        rc = run("-i \"" + in + "\" -o \"" + strict_iff + "\" --strict-pchg", &out);
+        check(rc == 1 && out.find("strict PCHG") != std::string::npos, "--strict-pchg without dynamic-hires is refused");
+    }
     rc = run("--mode hires-multicolor -i \"" + in + "\" -o \"" + std::string(RENDERHAM_TMPDIR) + "/x.iff\" --preview \"" + preview + "\"", &out);
     check(rc == 1 && out.find("cannot save") != std::string::npos, "with --output it refuses");
     rc = run("--mode hires-multicolor -i \"" + in + "\" --preview \"" + preview + "\" --width 320", &out);
@@ -580,6 +702,7 @@ int main() {
     test_encoder_invariants();
     test_dynamic_hires();
     test_pchg_file();
+    test_strict_pchg();
     test_flat_and_cancel();
     test_pipeline();
     test_cli();

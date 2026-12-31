@@ -50,7 +50,7 @@ own quality figures; smaller error is better, larger SSIM is better):
 | Encoder level 1: 16 colours per line from the pixels around it, dithered with the existing ditherers | done |
 | `--mode dynamic-hires` and `--mode hires-multicolor` in the command line tool, `DisplayMode::DynamicHires` and `HiresMulticolor` in the library | done |
 | Save Dynamic HiRes as IFF ILBM + PCHG (`write_hires_pchg_ilbm`, `-o`) | done |
-| Palettes that respect PCHG's limits (at most 7 changes per line; in an interlaced picture, changes on even lines only) | open, see below |
+| `--strict-pchg`: palettes within PCHG's limits (at most 7 changes per line; interlaced: one palette per pair of lines) | done |
 | Encoder level 2: 3-bitplane lines with reloads every 32 pixels, the better mode per line | open |
 | Encoder level 3: sprites | open |
 | A better optimiser (Amiga_OCS_tests uses a joint search over pixels, line palettes and sprites) | open |
@@ -92,15 +92,37 @@ reads the file back with a separate parser written from the guide and checks eve
    keeps its own palette, so there are changes on odd lines too. A display program that sets up one Copper
    list per field can show the picture as encoded; one that follows the specification cannot.
 
-Possible next step: an encoder mode that stays inside the limits (at most 7 changes per line; in an
-interlaced picture one palette for each pair of lines) for viewers that follow the specification, at the
-cost of quality.
+### `--strict-pchg`
+
+With `--strict-pchg` the encoder stays inside both limits, so that a viewer that follows the specification
+can show the file: at most 7 registers change from one line to the next, and in an interlaced picture
+(400 lines and more, or `--lace`) two lines in a row share a palette, so changes only happen on even lines.
+The registers to change are chosen one after the other by how much each lowers the error of the line, and
+the next line starts from the colours that are really on screen. The preview shows the result. The tool
+then reports "within the limits of the specification" and gives no warning. Only for `dynamic-hires`.
+
+Measured with renderHAM's own figures on the two test pictures (Floyd-Steinberg, SSIM: larger is better):
+
+| picture | lines | palettes | most changes on a line | mean error | SSIM |
+|---|---|---|---|---|---|
+| bergsee | 256 | free | 9 | 0.0293 | 0.837 |
+| bergsee | 256 | strict | 7 | 0.0293 | 0.834 |
+| bergsee | 480, interlaced | free | 8 | 0.0307 | 0.841 |
+| bergsee | 480, interlaced | strict (pairs) | 7 | 0.0309 | 0.835 |
+| coupe | 256 | free | 10 | 0.0281 | 0.757 |
+| coupe | 256 | strict | 7 | 0.0266 | 0.769 |
+| coupe | 480, interlaced | free | 8 | 0.0278 | 0.740 |
+| coupe | 480, interlaced | strict (pairs) | 7 | 0.0273 | 0.740 |
+
+The limit costs almost nothing here, and on one picture it is even better: letting only the registers that
+help change keeps the palette from wandering. (A single run per picture; not a statement for all pictures.)
 
 ## Trying it
 
 ```
 renderHAM --mode dynamic-hires -i photo.jpg --fit fill --preview preview.png
 renderHAM --mode dynamic-hires -i photo.jpg --fit fill -o picture.iff
+renderHAM --mode dynamic-hires --strict-pchg -i photo.jpg --fit fill -o picture.iff
 renderHAM --mode hires-multicolor -i photo.jpg --fit fill --preview preview.png
 ```
 

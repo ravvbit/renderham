@@ -19,7 +19,8 @@ All notable changes to this project are documented here. The format follows
   more than 16 colours per line; so far it is the same with register 0 common to all lines (preview only).
   Dynamic HiRes can be saved with `-o` as an IFF ILBM with a PCHG chunk (line by line palette changes), also
   interlaced; it goes beyond the 7 changes per line that the PCHG specification advises, and the tool says
-  so. See `docs/hires-multicolor.md`.
+  so. `--strict-pchg` keeps to the specification instead: at most 7 palette changes per line and, interlaced,
+  one palette for each pair of lines. See `docs/hires-multicolor.md`.
 - **GUI**: **Integer scaling only** in the *Crop* box. The width of the crop box is then always a whole
   multiple of the target width and its height a whole multiple of the target height (for 100×50: widths 100,
   200, 300 … and heights 50, 100, 150 …), so every target pixel stands for the same block of source pixels.

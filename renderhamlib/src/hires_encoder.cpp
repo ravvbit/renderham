@@ -97,6 +97,69 @@ void fit_line_colors(const std::vector<LinePoint>& points, std::array<OKLab, kRe
     }
 }
 
+// Picks the registers to change: `previous` is the palette that is on screen, `target` the one the
+// fit asked for. Returns `previous` with at most `budget` registers taken over from `target`,
+// the ones that lower the weighted error of `points` the most, one after the other (greedy).
+std::array<AmigaColor, kRegisters> limit_changes(const std::vector<LinePoint>& points,
+                                                 const std::array<AmigaColor, kRegisters>& previous,
+                                                 const std::array<AmigaColor, kRegisters>& target, int budget,
+                                                 const PerceptualWeights& pw) {
+    const auto& lut = amiga_lab_lut();
+    const size_t n = points.size();
+    std::array<AmigaColor, kRegisters> result = previous;
+    std::vector<int> candidates;
+    for (int c = 0; c < kRegisters; ++c)
+        if (!(previous[static_cast<size_t>(c)] == target[static_cast<size_t>(c)])) candidates.push_back(c);
+    if (candidates.empty() || budget <= 0 || n == 0) return result;
+    if (static_cast<int>(candidates.size()) <= budget) return target;  // everything fits
+
+    // distance of every point to the colour a register has now / would get
+    std::vector<float> current(n * kRegisters);
+    std::array<std::vector<float>, kRegisters> wanted;
+    for (size_t i = 0; i < n; ++i)
+        for (int c = 0; c < kRegisters; ++c)
+            current[i * kRegisters + static_cast<size_t>(c)] = weighted_distance2(
+                points[i].lab, lut[static_cast<size_t>(amiga_lut_index(previous[static_cast<size_t>(c)]))], pw);
+    for (int c : candidates) {
+        wanted[static_cast<size_t>(c)].resize(n);
+        const OKLab t = lut[static_cast<size_t>(amiga_lut_index(target[static_cast<size_t>(c)]))];
+        for (size_t i = 0; i < n; ++i) wanted[static_cast<size_t>(c)][i] = weighted_distance2(points[i].lab, t, pw);
+    }
+
+    std::vector<float> d1(n), d2(n);
+    std::vector<int> nearest(n);
+    for (int step = 0; step < budget && !candidates.empty(); ++step) {
+        for (size_t i = 0; i < n; ++i) {
+            float a = std::numeric_limits<float>::max(), b = a;
+            int ai = 0;
+            for (int c = 0; c < kRegisters; ++c) {
+                const float d = current[i * kRegisters + static_cast<size_t>(c)];
+                if (d < a) { b = a; a = d; ai = c; }
+                else if (d < b) { b = d; }
+            }
+            d1[i] = a; d2[i] = b; nearest[i] = ai;
+        }
+        size_t best_pos = 0;
+        double best_gain = 0.0;
+        for (size_t k = 0; k < candidates.size(); ++k) {
+            const int r = candidates[k];
+            const std::vector<float>& w = wanted[static_cast<size_t>(r)];
+            double gain = 0.0;
+            for (size_t i = 0; i < n; ++i) {
+                const float without = nearest[i] == r ? d2[i] : d1[i];
+                gain += static_cast<double>(points[i].weight) * (d1[i] - std::min(without, w[i]));
+            }
+            if (gain > best_gain) { best_gain = gain; best_pos = k; }
+        }
+        if (best_gain <= 0.0) break;
+        const int r = candidates[best_pos];
+        result[static_cast<size_t>(r)] = target[static_cast<size_t>(r)];
+        for (size_t i = 0; i < n; ++i) current[i * kRegisters + static_cast<size_t>(r)] = wanted[static_cast<size_t>(r)][i];
+        candidates.erase(candidates.begin() + static_cast<long>(best_pos));
+    }
+    return result;
+}
+
 }  // namespace
 
 HiresFrame HiresEncoder::encode(const Image& image) const {
@@ -140,52 +203,67 @@ HiresFrame HiresEncoder::encode(const Image& image) const {
     std::array<OKLab, kRegisters> centers;
     centers[0] = lut[static_cast<size_t>(amiga_lut_index(mean_color))];
 
+    const int group = std::max(1, options_.line_group);
+    const bool limited = options_.max_changes_per_line > 0;
     diffuser_.begin(width, height);
     std::vector<LinePoint> points;
-    points.reserve(static_cast<size_t>(width) * (2 * radius + 1));
+    points.reserve(static_cast<size_t>(width) * (2 * radius + group));
+    std::array<AmigaColor, kRegisters> palette{};  // what is on screen, as the last group left it
 
-    for (int y = 0; y < height; ++y) {
-        if (options_.progress && !options_.progress(static_cast<float>(y) / height)) throw OperationCancelled();
+    for (int y0 = 0; y0 < height; y0 += group) {
+        const int y1 = std::min(height, y0 + group);  // this group is the lines y0 .. y1-1
+        if (options_.progress && !options_.progress(static_cast<float>(y0) / height)) throw OperationCancelled();
 
-        // 1. The line's colours, from the pixels of the lines around it.
+        // 1. The group's colours, from the pixels of the lines around it.
         points.clear();
-        for (int yy = std::max(0, y - radius); yy <= std::min(height - 1, y + radius); ++yy) {
-            const float row_weight = std::exp(-static_cast<float>((yy - y) * (yy - y)) / (2.f * sigma * sigma));
+        for (int yy = std::max(0, y0 - radius); yy <= std::min(height - 1, y1 - 1 + radius); ++yy) {
+            const int away = yy < y0 ? y0 - yy : (yy > y1 - 1 ? yy - (y1 - 1) : 0);
+            const float row_weight = std::exp(-static_cast<float>(away * away) / (2.f * sigma * sigma));
             for (int x = 0; x < width; ++x) {
                 const size_t p = static_cast<size_t>(yy) * width + x;
                 points.push_back({labs[p], row_weight * importance[p]});
             }
         }
-        fit_line_colors(points, centers, /*warm=*/y > 0, pw, first);
+        fit_line_colors(points, centers, /*warm=*/y0 > 0, pw, first);
 
-        HiresLine& line = frame.lines[static_cast<size_t>(y)];
-        line.mode = HiresLineMode::Planes4;
+        std::array<AmigaColor, kRegisters> wanted{};
+        for (int c = 0; c < kRegisters; ++c)
+            wanted[static_cast<size_t>(c)] = (c == 0 && common) ? frame.background
+                                                                 : quantize_oklab_to_amiga(centers[static_cast<size_t>(c)], pw);
+        if (limited && y0 > 0) {
+            palette = limit_changes(points, palette, wanted, options_.max_changes_per_line, pw);
+            // the next group starts from the colours that are really on screen
+            for (int c = 0; c < kRegisters; ++c)
+                centers[static_cast<size_t>(c)] = lut[static_cast<size_t>(amiga_lut_index(palette[static_cast<size_t>(c)]))];
+        } else {
+            palette = wanted;
+        }
+
         std::array<int, kRegisters> lut_index{};
-        if (common) {
-            line.colors[0] = frame.background;
-            lut_index[0] = amiga_lut_index(frame.background);
-        }
-        for (int c = first; c < kRegisters; ++c) {
-            line.colors[static_cast<size_t>(c)] = quantize_oklab_to_amiga(centers[static_cast<size_t>(c)], pw);
-            lut_index[static_cast<size_t>(c)] = amiga_lut_index(line.colors[static_cast<size_t>(c)]);
-        }
+        for (int c = 0; c < kRegisters; ++c) lut_index[static_cast<size_t>(c)] = amiga_lut_index(palette[static_cast<size_t>(c)]);
 
-        // 2. The line's pixels, dithered among its 16 colours.
-        diffuser_.begin_row(y);
-        for (int x = 0; x < width; ++x) {
-            const OKLab target = labs[static_cast<size_t>(y) * width + x];
-            const OKLab biased = diffuser_.adjust_target(x, y, target);
-            int best = 0;
-            float best_d = std::numeric_limits<float>::max();
-            for (int c = 0; c < kRegisters; ++c) {
-                const float d = weighted_distance2(biased, lut[static_cast<size_t>(lut_index[static_cast<size_t>(c)])], pw);
-                if (d < best_d) { best_d = d; best = c; }
+        // 2. The group's pixels, dithered among its 16 colours.
+        for (int y = y0; y < y1; ++y) {
+            HiresLine& line = frame.lines[static_cast<size_t>(y)];
+            line.mode = HiresLineMode::Planes4;
+            for (int c = 0; c < kRegisters; ++c) line.colors[static_cast<size_t>(c)] = palette[static_cast<size_t>(c)];
+
+            diffuser_.begin_row(y);
+            for (int x = 0; x < width; ++x) {
+                const OKLab target = labs[static_cast<size_t>(y) * width + x];
+                const OKLab biased = diffuser_.adjust_target(x, y, target);
+                int best = 0;
+                float best_d = std::numeric_limits<float>::max();
+                for (int c = 0; c < kRegisters; ++c) {
+                    const float d = weighted_distance2(biased, lut[static_cast<size_t>(lut_index[static_cast<size_t>(c)])], pw);
+                    if (d < best_d) { best_d = d; best = c; }
+                }
+                frame.pixels[static_cast<size_t>(y) * width + x] = static_cast<uint8_t>(best);
+                OKLab err = biased - lut[static_cast<size_t>(lut_index[static_cast<size_t>(best)])];
+                const float len = std::sqrt(err.L * err.L + err.a * err.a + err.b * err.b);
+                if (len > kMaxFeedback) err = err * (kMaxFeedback / len);
+                diffuser_.feedback(x, y, err);
             }
-            frame.pixels[static_cast<size_t>(y) * width + x] = static_cast<uint8_t>(best);
-            OKLab err = biased - lut[static_cast<size_t>(lut_index[static_cast<size_t>(best)])];
-            const float len = std::sqrt(err.L * err.L + err.a * err.a + err.b * err.b);
-            if (len > kMaxFeedback) err = err * (kMaxFeedback / len);
-            diffuser_.feedback(x, y, err);
         }
     }
     return frame;
