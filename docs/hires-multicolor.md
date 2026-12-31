@@ -69,6 +69,7 @@ A band's free line costs quality too (see below). One run per picture and settin
 | Encoder level 2: 3-bitplane lines with reloads every 32 pixels, the better mode per line | done, see below |
 | Encoder level 3: sprites, `--no-sprites` to leave them out | done, see below |
 | A better optimiser: direct binary search on the blurred error over pixels, line palettes and sprite colours (`--optimize`, `--blur`) | done, see below. Modes, reloads and sprite windows are still chosen before it runs |
+| A storage format for hires multicolor (IFF ILBM with extension chunks) | draft only, `hires-multicolor-format.md` |
 | Preview in the GUI | open |
 
 ## Level 2: reloading in the middle of a line
@@ -221,7 +222,8 @@ slot does not move, a sprite window does not slide); that would be the joint sea
 * **No player and no disk image.** The mode needs its own display program; that is out of scope here.
 * **No animation.**
 * **No file format for hires multicolor yet.** `convert()` says so: reloads in the middle of a
-  line and sprites cannot be stored in an IFF ILBM. (Dynamic HiRes can, see the next section.)
+  line and sprites cannot be stored in an IFF ILBM with PCHG. (Dynamic HiRes can, see the next section.)
+  A draft for an IFF ILBM with extension chunks is in `hires-multicolor-format.md`; it is not implemented.
 
 ## Saving Dynamic HiRes: IFF ILBM with PCHG
 
