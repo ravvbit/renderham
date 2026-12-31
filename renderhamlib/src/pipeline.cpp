@@ -173,6 +173,7 @@ PreviewResult ConversionPipeline::preview_source(const Image& source, const Conv
         const bool hires_lace = options.lace.has_value() ? *options.lace : (canvas.height() >= 400);
         hires_opts.lace = hires_lace;
         hires_opts.allow_planes3 = options.display_mode == DisplayMode::HiresMulticolor;
+        hires_opts.allow_sprites = hires_opts.allow_planes3 && options.hires_sprites;
         if (options.strict_pchg) {
             hires_opts.max_changes_per_line = kPchgPolicyMaxChanges;
             hires_opts.line_group = hires_lace ? 2 : 1;

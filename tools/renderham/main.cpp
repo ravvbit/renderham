@@ -155,6 +155,8 @@ void print_usage(const char* prog) {
         "                            PCHG file format allows: at most 7 palette changes per line,\n"
         "                            and in an interlaced picture one palette for each pair of\n"
         "                            lines (changes on even lines only). Costs some quality\n"
+        "      --no-sprites          With --mode hires-multicolor: leave the four sprites per band\n"
+        "                            out (to see what they add)\n"
         "      --preview <path.png>  Also write a decoded PNG preview\n"
         "      --ham-map <path.png>  Also write a map of the HAM operation used per pixel\n"
         "                            (black = Select, red/green/blue = Modify R/G/B)\n"
@@ -377,6 +379,8 @@ int main(int argc, char** argv) {
             opts.lace = false;
         } else if (a == "--strict-pchg") {
             opts.strict_pchg = true;
+        } else if (a == "--no-sprites") {
+            opts.hires_sprites = false;
         } else if (a == "--mode" && need_arg(i, argc, a.c_str())) {
             std::string m = argv[++i];
             if (m == "ham6") opts.display_mode = aic::DisplayMode::Ham6;
@@ -450,7 +454,8 @@ int main(int argc, char** argv) {
                   << ", dither=" << opts.ditherer_name << ", colors per line: max " << stats.max_colors_per_line
                   << ", mean " << stats.mean_colors_per_line << ", in the picture: " << stats.colors_in_picture
                   << (opts.display_mode == aic::DisplayMode::HiresMulticolor
-                          ? ", 3-bitplane lines: " + std::to_string(stats.planes3_lines)
+                          ? ", 3-bitplane lines: " + std::to_string(stats.planes3_lines) +
+                                ", sprite pixels: " + std::to_string(stats.sprite_pixels)
                           : std::string())
                   << ", mean OKLab error=" << mean_error;
         if (metrics.valid) std::cout << ", blurred error=" << metrics.blurred_error << ", SSIM=" << metrics.ssim;

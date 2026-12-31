@@ -324,15 +324,178 @@ std::array<AmigaColor, kRegisters> limit_changes(const std::vector<LinePoint>& p
     return result;
 }
 
+// Where the playfield cannot give the picture its colours, a sprite can: for every band of the
+// frame `first` (encoded without sprites) this picks the four windows with the most error, the 15
+// colours of the band, and which sprite pixels replace the playfield. The result is a frame with only
+// the sprite part set; sprite_pixels is a mask (1 = opaque, the encoder picks the value 1..15 when it dithers).
+HiresFrame plan_sprites(const HiresFrame& first, const std::vector<OKLab>& labs, const std::vector<float>& importance,
+                        const HiresEncoderOptions& options, const PerceptualWeights& pw) {
+    const auto& lut = amiga_lab_lut();
+    const int width = first.width, height = first.height;
+    HiresFrame plan;
+    plan.width = width;
+    plan.height = height;
+    plan.lace = options.lace;
+    plan.sprite_band_lines = sprite_band_lines(options.lace);
+    const int band_lines = plan.sprite_band_lines, step = options.lace ? 2 : 1;
+    const int bands = height / band_lines;
+    plan.sprite_bands.resize(static_cast<size_t>(bands));
+    plan.sprite_pixels.assign(static_cast<size_t>(width) * height, 0);
+    const int positions = (width - kSpriteWidth) / 2 + 1;  // window left edges 0, 2, 4, ...
+    if (positions < 3 * 16 + 1) return plan;
+
+    // The error the playfield leaves at each pixel: the distance to the nearest colour that is
+    // available there (before dithering).
+    std::vector<float> miss(static_cast<size_t>(width) * height, 0.f);
+    for (int y = 0; y < height; ++y) {
+        const HiresLine& line = first.lines[static_cast<size_t>(y)];
+        std::array<OKLab, kPlanes3Values> lab4{};
+        const int count = line.mode == HiresLineMode::Planes4 ? 16 : kPlanes3Values;
+        for (int c = 0; c < count; ++c) lab4[static_cast<size_t>(c)] = lut[static_cast<size_t>(amiga_lut_index(line.colors[static_cast<size_t>(c)]))];
+        std::array<int, kPlanes3Registers> value{};
+        for (int r = 0; r < kPlanes3Registers; ++r) value[static_cast<size_t>(r)] = r;
+        int slot = 0;
+        for (int x = 0; x < width; ++x) {
+            const OKLab& t = labs[static_cast<size_t>(y) * width + x];
+            float m = std::numeric_limits<float>::max();
+            if (line.mode == HiresLineMode::Planes4) {
+                for (int c = 0; c < 16; ++c) m = std::min(m, weighted_distance2(t, lab4[static_cast<size_t>(c)], pw));
+            } else {
+                const int sl = std::min(planes3_slot_of(x, line.slot_offset), kPlanes3MaxSlot);
+                while (slot < sl) {
+                    ++slot;
+                    if (line.reload[static_cast<size_t>(slot)]) value[line.reload[static_cast<size_t>(slot)]] = kPlanes3Registers - 1 + slot;
+                }
+                for (int r = 0; r < kPlanes3Registers; ++r) m = std::min(m, weighted_distance2(t, lab4[static_cast<size_t>(value[static_cast<size_t>(r)])], pw));
+            }
+            miss[static_cast<size_t>(y) * width + x] = m;
+        }
+    }
+
+    struct Pair {
+        int y, x;
+        OKLab lab0, lab1, mid;
+        float imp0, imp1;
+        double playfield;  // the playfield's error on both pixels, weighted
+        int window;
+    };
+    std::vector<double> colsum(static_cast<size_t>(width));
+    std::vector<double> window_sum(static_cast<size_t>(positions));
+    for (int k = 0; k < bands; ++k) {
+        const int y0 = k * band_lines, y_end = y0 + band_lines - step;  // the lines the windows can cover
+        std::fill(colsum.begin(), colsum.end(), 0.0);
+        for (int y = y0; y < y_end; ++y)
+            for (int x = 0; x < width; ++x) {
+                const size_t p = static_cast<size_t>(y) * width + x;
+                colsum[static_cast<size_t>(x)] += static_cast<double>(importance[p]) * miss[p];
+            }
+        double run = 0.0;
+        for (int x = 0; x < kSpriteWidth; ++x) run += colsum[static_cast<size_t>(x)];
+        for (int i = 0; i < positions; ++i) {
+            window_sum[static_cast<size_t>(i)] = run;
+            const int x = 2 * i;
+            if (x + kSpriteWidth + 2 <= width) run += colsum[static_cast<size_t>(x + kSpriteWidth)] + colsum[static_cast<size_t>(x + kSpriteWidth + 1)] - colsum[static_cast<size_t>(x)] - colsum[static_cast<size_t>(x + 1)];
+        }
+        // Four windows that do not overlap (their left edges at least 16 positions apart), most error.
+        const double kNone = -1e300;
+        std::vector<std::array<double, kSpriteCount + 1>> best(static_cast<size_t>(positions) + 1);
+        std::vector<std::array<bool, kSpriteCount + 1>> take(static_cast<size_t>(positions) + 1);
+        for (auto& b : best) { b.fill(kNone); b[0] = 0.0; }
+        for (auto& t : take) t.fill(false);
+        for (int i = 0; i < positions; ++i)
+            for (int j = 0; j <= kSpriteCount; ++j) {
+                double keep = best[static_cast<size_t>(i)][static_cast<size_t>(j)];
+                double use = kNone;
+                if (j > 0) {
+                    const int before = std::max(0, i - 15);
+                    const double b = best[static_cast<size_t>(before)][static_cast<size_t>(j - 1)];
+                    if (b > kNone) use = b + window_sum[static_cast<size_t>(i)];
+                }
+                if (use > keep) { best[static_cast<size_t>(i) + 1][static_cast<size_t>(j)] = use; take[static_cast<size_t>(i) + 1][static_cast<size_t>(j)] = true; }
+                else best[static_cast<size_t>(i) + 1][static_cast<size_t>(j)] = keep;
+            }
+        SpriteBand& band = plan.sprite_bands[static_cast<size_t>(k)];
+        {
+            int i = positions - 1, j = kSpriteCount, n = 0;
+            while (j > 0 && i >= 0) {
+                if (take[static_cast<size_t>(i) + 1][static_cast<size_t>(j)]) {
+                    band.x[static_cast<size_t>(n++)] = 2 * i;
+                    --j;
+                    i -= 16;
+                } else {
+                    --i;
+                }
+            }
+        }
+
+        // The pixel pairs the windows could show.
+        std::vector<Pair> pairs;
+        for (int s = 0; s < kSpriteCount; ++s) {
+            if (band.x[static_cast<size_t>(s)] < 0) continue;
+            for (int y = y0; y < y_end; ++y)
+                for (int x = band.x[static_cast<size_t>(s)]; x < band.x[static_cast<size_t>(s)] + kSpriteWidth; x += 2) {
+                    const size_t p = static_cast<size_t>(y) * width + x;
+                    Pair pr;
+                    pr.y = y; pr.x = x;
+                    pr.lab0 = labs[p]; pr.lab1 = labs[p + 1];
+                    pr.mid = (pr.lab0 + pr.lab1) * 0.5f;
+                    pr.imp0 = importance[p]; pr.imp1 = importance[p + 1];
+                    pr.playfield = static_cast<double>(pr.imp0) * miss[p] + static_cast<double>(pr.imp1) * miss[p + 1];
+                    pr.window = s;
+                    pairs.push_back(pr);
+                }
+        }
+        if (pairs.empty()) continue;
+
+        // The 15 colours: first where the playfield misses most, then fitted to the pairs that use them.
+        std::vector<LinePoint> pts;
+        pts.reserve(pairs.size());
+        for (const Pair& pr : pairs) pts.push_back({pr.mid, static_cast<float>(pr.playfield) + 1e-4f * (pr.imp0 + pr.imp1)});
+        std::vector<OKLab> centres(kSpriteColors);
+        kmeans(pts, centres, 0, 8, pw);
+        std::vector<bool> opaque(pairs.size(), false);
+        auto assign = [&]() {
+            std::array<OKLab, kSpriteColors> cl;
+            for (int c = 0; c < kSpriteColors; ++c) cl[static_cast<size_t>(c)] = lut[static_cast<size_t>(amiga_lut_index(quantize_oklab_to_amiga(centres[static_cast<size_t>(c)], pw)))];
+            for (size_t i = 0; i < pairs.size(); ++i) {
+                float d = std::numeric_limits<float>::max();
+                int bc = 0;
+                for (int c = 0; c < kSpriteColors; ++c) {
+                    const float v = weighted_distance2(pairs[i].mid, cl[static_cast<size_t>(c)], pw);
+                    if (v < d) { d = v; bc = c; }
+                }
+                const double sprite_err = static_cast<double>(pairs[i].imp0) * weighted_distance2(pairs[i].lab0, cl[static_cast<size_t>(bc)], pw) +
+                                          static_cast<double>(pairs[i].imp1) * weighted_distance2(pairs[i].lab1, cl[static_cast<size_t>(bc)], pw);
+                opaque[i] = sprite_err < static_cast<double>(options.sprite_margin) * pairs[i].playfield;
+            }
+        };
+        for (int round = 0; round < 3; ++round) {
+            assign();
+            pts.clear();
+            for (size_t i = 0; i < pairs.size(); ++i)
+                if (opaque[i]) pts.push_back({pairs[i].mid, pairs[i].imp0 + pairs[i].imp1});
+            if (pts.empty()) break;
+            kmeans(pts, centres, 0, 8, pw);
+        }
+        assign();
+        for (int c = 0; c < kSpriteColors; ++c) band.colors[static_cast<size_t>(c) + 1] = quantize_oklab_to_amiga(centres[static_cast<size_t>(c)], pw);
+        std::array<int, kSpriteCount> used{};
+        for (size_t i = 0; i < pairs.size(); ++i) {
+            if (!opaque[i]) continue;
+            const size_t p = static_cast<size_t>(pairs[i].y) * width + pairs[i].x;
+            plan.sprite_pixels[p] = plan.sprite_pixels[p + 1] = 1;
+            ++used[static_cast<size_t>(pairs[i].window)];
+        }
+        for (int s = 0; s < kSpriteCount; ++s)
+            if (used[static_cast<size_t>(s)] == 0) band.x[static_cast<size_t>(s)] = -1;
+    }
+    return plan;
+}
+
 }  // namespace
 
 HiresFrame HiresEncoder::encode(const Image& image) const {
-    HiresFrame frame;
-    frame.width = image.width();
-    frame.height = image.height();
-    const int width = frame.width, height = frame.height;
-    frame.lines.resize(static_cast<size_t>(height));
-    frame.pixels.assign(static_cast<size_t>(width) * height, 0);
+    const int width = image.width(), height = image.height();
 
     const std::vector<float> importance =
         options_.importance ? options_.importance->compute(image)
@@ -348,7 +511,6 @@ HiresFrame HiresEncoder::encode(const Image& image) const {
     // it, the mean only seeds register 0 of the first line.
     const bool common = options_.common_background;
     const int first = common ? 1 : 0;
-    frame.common_background = common;
     OKLab mean{0.f, 0.f, 0.f};
     double wsum = 0.0;
     for (size_t i = 0; i < labs.size(); ++i) {
@@ -357,143 +519,224 @@ HiresFrame HiresEncoder::encode(const Image& image) const {
     }
     if (wsum > 0.0) mean = mean * static_cast<float>(1.0 / wsum);
     const AmigaColor mean_color = quantize_oklab_to_amiga(mean, options_.weights);
-    if (common) frame.background = mean_color;
 
     const auto& lut = amiga_lab_lut();
     const PerceptualWeights& pw = options_.weights;
     const int radius = std::max(0, options_.window_radius);
     const float sigma = std::max(0.5f, radius / 2.0f);
-
-    std::array<OKLab, kRegisters> centers;
-    centers[0] = lut[static_cast<size_t>(amiga_lut_index(mean_color))];
-
     const int group = std::max(1, options_.line_group);
     const bool limited = options_.max_changes_per_line > 0;
     const bool planes3 = options_.allow_planes3 && common && group == 1;
-    diffuser_.begin(width, height);
-    std::vector<LinePoint> points;
-    points.reserve(static_cast<size_t>(width) * (2 * radius + group));
-    std::array<AmigaColor, kRegisters> palette{};  // what is on screen, as the last group left it
+    const bool sprites = planes3 && options_.allow_sprites && height >= sprite_band_lines(options_.lace) &&
+                         width >= kSpriteCount * kSpriteWidth;
+    const int field_step = options_.lace ? 2 : 1;
 
-    for (int y0 = 0; y0 < height; y0 += group) {
-        const int y1 = std::min(height, y0 + group);  // this group is the lines y0 .. y1-1
-        if (options_.progress && !options_.progress(static_cast<float>(y0) / height)) throw OperationCancelled();
-
-        // 1. The group's colours, from the pixels of the lines around it.
-        points.clear();
-        for (int yy = std::max(0, y0 - radius); yy <= std::min(height - 1, y1 - 1 + radius); ++yy) {
-            const int away = yy < y0 ? y0 - yy : (yy > y1 - 1 ? yy - (y1 - 1) : 0);
-            const float row_weight = std::exp(-static_cast<float>(away * away) / (2.f * sigma * sigma));
-            for (int x = 0; x < width; ++x) {
-                const size_t p = static_cast<size_t>(yy) * width + x;
-                points.push_back({labs[p], row_weight * importance[p]});
-            }
+    // One pass over the picture. `sp` (may be null) has the sprite windows and the mask of the pixels they
+    // cover; progress runs from p0 to p1.
+    auto run_pass = [&](const HiresFrame* sp, float p0, float p1) -> HiresFrame {
+        HiresFrame frame;
+        frame.width = width;
+        frame.height = height;
+        frame.lines.resize(static_cast<size_t>(height));
+        frame.pixels.assign(static_cast<size_t>(width) * height, 0);
+        frame.common_background = common;
+        frame.lace = options_.lace;
+        if (common) frame.background = mean_color;
+        if (sp) {
+            frame.sprite_band_lines = sp->sprite_band_lines;
+            frame.sprite_bands = sp->sprite_bands;
+            frame.sprite_pixels.assign(static_cast<size_t>(width) * height, 0);
         }
-        fit_line_colors(points, centers, /*warm=*/y0 > 0, pw, first);
+        // The pixels a sprite hides count for nothing in the playfield.
+        auto weight_of = [&](size_t p) { return (sp && sp->sprite_pixels[p]) ? 0.f : importance[p]; };
 
-        std::array<AmigaColor, kRegisters> wanted{};
-        for (int c = 0; c < kRegisters; ++c)
-            wanted[static_cast<size_t>(c)] = (c == 0 && common) ? frame.background
-                                                                 : quantize_oklab_to_amiga(centers[static_cast<size_t>(c)], pw);
-        if (limited && y0 > 0) {
-            palette = limit_changes(points, palette, wanted, options_.max_changes_per_line, pw);
-            // the next group starts from the colours that are really on screen
-            for (int c = 0; c < kRegisters; ++c)
-                centers[static_cast<size_t>(c)] = lut[static_cast<size_t>(amiga_lut_index(palette[static_cast<size_t>(c)]))];
-        } else {
-            palette = wanted;
-        }
+        std::array<OKLab, kRegisters> centers;
+        centers[0] = lut[static_cast<size_t>(amiga_lut_index(mean_color))];
 
-        std::array<int, kRegisters> lut_index{};
-        for (int c = 0; c < kRegisters; ++c) lut_index[static_cast<size_t>(c)] = amiga_lut_index(palette[static_cast<size_t>(c)]);
+        diffuser_.begin(width, height);
+        std::vector<LinePoint> points;
+        points.reserve(static_cast<size_t>(width) * (2 * radius + group));
+        std::array<AmigaColor, kRegisters> palette{};  // what is on screen, as the last group left it
+        bool fitted_before = false;
 
-        // 1b. Hires multicolor: would a 3-bitplane line with reloads serve this line clearly better?
-        // (Only lines of their own, never in a group: the group case is the PCHG one.)
-        bool use3 = false;
-        Planes3Plan plan3;
-        if (planes3) {
-            const int y = y0;
-            const int off = ((options_.lace ? y / 2 : y) % 2 == 0) ? 2 : 18;
-            std::vector<std::vector<LinePoint>> slots(static_cast<size_t>(kPlanes3MaxSlot) + 1);
-            for (int yy = std::max(0, y - radius); yy <= std::min(height - 1, y + radius); ++yy) {
-                const float row_weight = std::exp(-static_cast<float>((yy - y) * (yy - y)) / (2.f * sigma * sigma));
-                for (int x = 0; x < width; ++x) {
-                    const size_t p = static_cast<size_t>(yy) * width + x;
-                    const int slot = std::min(planes3_slot_of(x, off), kPlanes3MaxSlot);
-                    slots[static_cast<size_t>(slot)].push_back({labs[p], row_weight * importance[p]});
+        for (int y0 = 0; y0 < height; y0 += group) {
+            const int y1 = std::min(height, y0 + group);  // this group is the lines y0 .. y1-1
+            if (options_.progress && !options_.progress(p0 + (p1 - p0) * static_cast<float>(y0) / height)) throw OperationCancelled();
+            const SpriteLine role = sp ? sprite_line_role(*sp, y0) : SpriteLine::None;
+
+            std::array<AmigaColor, kRegisters> wanted{};
+            const HiresLine* above = role == SpriteLine::Free ? &frame.lines[static_cast<size_t>(y0 - field_step)] : nullptr;
+            if (above && above->mode == HiresLineMode::Planes4) {
+                // No copper time for a register: the colours the line above in this field has.
+                for (int c = 0; c < kRegisters; ++c) palette[static_cast<size_t>(c)] = above->colors[static_cast<size_t>(c)];
+            } else if (above) {
+                // A 3-bitplane line above: the same, with the colours it ended with and no reloads (below).
+            } else {
+                // 1. The group's colours, from the pixels of the lines around it.
+                points.clear();
+                for (int yy = std::max(0, y0 - radius); yy <= std::min(height - 1, y1 - 1 + radius); ++yy) {
+                    const int away = yy < y0 ? y0 - yy : (yy > y1 - 1 ? yy - (y1 - 1) : 0);
+                    const float row_weight = std::exp(-static_cast<float>(away * away) / (2.f * sigma * sigma));
+                    for (int x = 0; x < width; ++x) {
+                        const size_t p = static_cast<size_t>(yy) * width + x;
+                        points.push_back({labs[p], row_weight * weight_of(p)});
+                    }
                 }
-            }
-            plan3 = plan_planes3(slots, frame.background, off, pw);
-            // The error of the line's own pixels with the nearest colour that is available at each of them.
-            double err4 = 0.0, err3 = 0.0;
-            for (int x = 0; x < width; ++x) {
-                const size_t p = static_cast<size_t>(y) * width + x;
-                float m4 = std::numeric_limits<float>::max(), m3 = m4;
+                fit_line_colors(points, centers, /*warm=*/fitted_before, pw, first);
+                fitted_before = true;
+
                 for (int c = 0; c < kRegisters; ++c)
-                    m4 = std::min(m4, weighted_distance2(labs[p], lut[static_cast<size_t>(lut_index[static_cast<size_t>(c)])], pw));
-                const int slot = std::min(planes3_slot_of(x, off), kPlanes3MaxSlot);
-                for (int r = 0; r < kPlanes3Registers; ++r) {
-                    const AmigaColor& col = plan3.values[plan3.held[static_cast<size_t>(slot)][static_cast<size_t>(r)]];
-                    m3 = std::min(m3, weighted_distance2(labs[p], lut[static_cast<size_t>(amiga_lut_index(col))], pw));
+                    wanted[static_cast<size_t>(c)] = (c == 0 && common) ? frame.background
+                                                                         : quantize_oklab_to_amiga(centers[static_cast<size_t>(c)], pw);
+                if (limited && y0 > 0) {
+                    palette = limit_changes(points, palette, wanted, options_.max_changes_per_line, pw);
+                    // the next group starts from the colours that are really on screen
+                    for (int c = 0; c < kRegisters; ++c)
+                        centers[static_cast<size_t>(c)] = lut[static_cast<size_t>(amiga_lut_index(palette[static_cast<size_t>(c)]))];
+                } else {
+                    palette = wanted;
                 }
-                err4 += static_cast<double>(importance[p]) * m4;
-                err3 += static_cast<double>(importance[p]) * m3;
             }
-            use3 = err3 < static_cast<double>(options_.planes3_margin) * err4;
-        }
 
-        // 2. The group's pixels, dithered among the colours the line has.
-        for (int y = y0; y < y1; ++y) {
-            HiresLine& line = frame.lines[static_cast<size_t>(y)];
-            diffuser_.begin_row(y);
-            if (use3) {
-                line.mode = HiresLineMode::Planes3;
-                line.slot_offset = plan3.slot_offset;
-                line.reload = plan3.reload;
-                for (int v = 0; v < kPlanes3Values; ++v) line.colors[static_cast<size_t>(v)] = plan3.values[static_cast<size_t>(v)];
+            std::array<int, kRegisters> lut_index{};
+            for (int c = 0; c < kRegisters; ++c) lut_index[static_cast<size_t>(c)] = amiga_lut_index(palette[static_cast<size_t>(c)]);
+
+            // 1b. Hires multicolor: would a 3-bitplane line with reloads serve this line clearly better?
+            // (Only lines of their own, never in a group: the group case is the PCHG one.)
+            bool use3 = false;
+            Planes3Plan plan3;
+            if (above && above->mode == HiresLineMode::Planes3) {
+                use3 = true;
+                plan3.slot_offset = ((options_.lace ? y0 / 2 : y0) % 2 == 0) ? 2 : 18;
+                const auto end = planes3_end_colors(*above);
+                for (int v = 0; v < kPlanes3Values; ++v) plan3.values[static_cast<size_t>(v)] = v < kPlanes3Registers ? end[static_cast<size_t>(v)] : frame.background;
+                for (int b = 0; b <= kPlanes3MaxSlot; ++b)
+                    for (int r = 0; r < kPlanes3Registers; ++r) plan3.held[static_cast<size_t>(b)][static_cast<size_t>(r)] = static_cast<uint8_t>(r);
+            } else if (planes3 && !above) {
+                const int y = y0;
+                const int off = ((options_.lace ? y / 2 : y) % 2 == 0) ? 2 : 18;
+                std::vector<std::vector<LinePoint>> slots(static_cast<size_t>(kPlanes3MaxSlot) + 1);
+                for (int yy = std::max(0, y - radius); yy <= std::min(height - 1, y + radius); ++yy) {
+                    const float row_weight = std::exp(-static_cast<float>((yy - y) * (yy - y)) / (2.f * sigma * sigma));
+                    for (int x = 0; x < width; ++x) {
+                        const size_t p = static_cast<size_t>(yy) * width + x;
+                        const int slot = std::min(planes3_slot_of(x, off), kPlanes3MaxSlot);
+                        slots[static_cast<size_t>(slot)].push_back({labs[p], row_weight * weight_of(p)});
+                    }
+                }
+                plan3 = plan_planes3(slots, frame.background, off, pw);
+                // The error of the line's own pixels with the nearest colour that is available at each of them.
+                double err4 = 0.0, err3 = 0.0;
                 for (int x = 0; x < width; ++x) {
+                    const size_t p = static_cast<size_t>(y) * width + x;
+                    float m4 = std::numeric_limits<float>::max(), m3 = m4;
+                    for (int c = 0; c < kRegisters; ++c)
+                        m4 = std::min(m4, weighted_distance2(labs[p], lut[static_cast<size_t>(lut_index[static_cast<size_t>(c)])], pw));
+                    const int slot = std::min(planes3_slot_of(x, off), kPlanes3MaxSlot);
+                    for (int r = 0; r < kPlanes3Registers; ++r) {
+                        const AmigaColor& col = plan3.values[plan3.held[static_cast<size_t>(slot)][static_cast<size_t>(r)]];
+                        m3 = std::min(m3, weighted_distance2(labs[p], lut[static_cast<size_t>(amiga_lut_index(col))], pw));
+                    }
+                    err4 += static_cast<double>(weight_of(p)) * m4;
+                    err3 += static_cast<double>(weight_of(p)) * m3;
+                }
+                // The line two lines down (in this field) may be a line without sprites, which can only keep
+                // what this line ends with: count what that costs in either mode.
+                if (sp && y + field_step < height && sprite_line_role(*sp, y + field_step) == SpriteLine::Free) {
+                    const int yf = y + field_step;
+                    for (int x = 0; x < width; ++x) {
+                        const size_t p = static_cast<size_t>(yf) * width + x;
+                        if (weight_of(p) == 0.f) continue;
+                        float m4 = std::numeric_limits<float>::max(), m3 = m4;
+                        for (int c = 0; c < kRegisters; ++c)
+                            m4 = std::min(m4, weighted_distance2(labs[p], lut[static_cast<size_t>(lut_index[static_cast<size_t>(c)])], pw));
+                        for (int r = 0; r < kPlanes3Registers; ++r) {
+                            const AmigaColor& col = plan3.values[plan3.held[static_cast<size_t>(kPlanes3MaxSlot)][static_cast<size_t>(r)]];
+                            m3 = std::min(m3, weighted_distance2(labs[p], lut[static_cast<size_t>(amiga_lut_index(col))], pw));
+                        }
+                        err4 += static_cast<double>(weight_of(p)) * m4;
+                        err3 += static_cast<double>(weight_of(p)) * m3;
+                    }
+                }
+                use3 = err3 < static_cast<double>(options_.planes3_margin) * err4;
+            }
+
+            // 2. The group's pixels, dithered among the colours the line has.
+            auto clamp_feedback = [](OKLab err) {
+                const float len = std::sqrt(err.L * err.L + err.a * err.a + err.b * err.b);
+                return len > kMaxFeedback ? err * (kMaxFeedback / len) : err;
+            };
+            // Two pixels that a sprite covers: one of its 15 colours for both (a sprite pixel is two HiRes pixels).
+            auto sprite_pair = [&](int y, int x) {
+                const SpriteBand& band = frame.sprite_bands[static_cast<size_t>(y / frame.sprite_band_lines)];
+                const size_t p = static_cast<size_t>(y) * width + x;
+                const OKLab biased0 = diffuser_.adjust_target(x, y, labs[p]);
+                const OKLab mid = (biased0 + labs[p + 1]) * 0.5f;
+                int best = 1;
+                float best_d = std::numeric_limits<float>::max();
+                for (int v = 1; v <= kSpriteColors; ++v) {
+                    const float d = weighted_distance2(mid, lut[static_cast<size_t>(amiga_lut_index(band.colors[static_cast<size_t>(v)]))], pw);
+                    if (d < best_d) { best_d = d; best = v; }
+                }
+                const OKLab chosen = lut[static_cast<size_t>(amiga_lut_index(band.colors[static_cast<size_t>(best)]))];
+                frame.sprite_pixels[p] = frame.sprite_pixels[p + 1] = static_cast<uint8_t>(best);
+                diffuser_.feedback(x, y, clamp_feedback(biased0 - chosen));
+                const OKLab biased1 = diffuser_.adjust_target(x + 1, y, labs[p + 1]);
+                diffuser_.feedback(x + 1, y, clamp_feedback(biased1 - chosen));
+            };
+            for (int y = y0; y < y1; ++y) {
+                HiresLine& line = frame.lines[static_cast<size_t>(y)];
+                diffuser_.begin_row(y);
+                if (use3) {
+                    line.mode = HiresLineMode::Planes3;
+                    line.slot_offset = plan3.slot_offset;
+                    line.reload = plan3.reload;
+                    for (int v = 0; v < kPlanes3Values; ++v) line.colors[static_cast<size_t>(v)] = plan3.values[static_cast<size_t>(v)];
+                    for (int x = 0; x < width; ++x) {
+                        if (sp && sp->sprite_pixels[static_cast<size_t>(y) * width + x]) { sprite_pair(y, x); ++x; continue; }
+                        const OKLab target = labs[static_cast<size_t>(y) * width + x];
+                        const OKLab biased = diffuser_.adjust_target(x, y, target);
+                        const int slot = std::min(planes3_slot_of(x, plan3.slot_offset), kPlanes3MaxSlot);
+                        // The pixel at the start of a slot never uses the register that is reloaded there.
+                        const int blocked = (slot > 0 && x == planes3_slot_start(slot, plan3.slot_offset))
+                                                ? plan3.reload[static_cast<size_t>(slot)] : 0;
+                        int best_value = 0;
+                        float best_d = std::numeric_limits<float>::max();
+                        for (int r = 0; r < kPlanes3Registers; ++r) {
+                            if (r == blocked && blocked != 0) continue;
+                            const int value = plan3.held[static_cast<size_t>(slot)][static_cast<size_t>(r)];
+                            const float d = weighted_distance2(biased, lut[static_cast<size_t>(amiga_lut_index(plan3.values[static_cast<size_t>(value)]))], pw);
+                            if (d < best_d) { best_d = d; best_value = value; }
+                        }
+                        frame.pixels[static_cast<size_t>(y) * width + x] = static_cast<uint8_t>(best_value);
+                        diffuser_.feedback(x, y, clamp_feedback(biased - lut[static_cast<size_t>(amiga_lut_index(plan3.values[static_cast<size_t>(best_value)]))]));
+                    }
+                    continue;
+                }
+                line.mode = HiresLineMode::Planes4;
+                for (int c = 0; c < kRegisters; ++c) line.colors[static_cast<size_t>(c)] = palette[static_cast<size_t>(c)];
+                for (int x = 0; x < width; ++x) {
+                    if (sp && sp->sprite_pixels[static_cast<size_t>(y) * width + x]) { sprite_pair(y, x); ++x; continue; }
                     const OKLab target = labs[static_cast<size_t>(y) * width + x];
                     const OKLab biased = diffuser_.adjust_target(x, y, target);
-                    const int slot = std::min(planes3_slot_of(x, plan3.slot_offset), kPlanes3MaxSlot);
-                    // The pixel at the start of a slot never uses the register that is reloaded there.
-                    const int blocked = (slot > 0 && x == planes3_slot_start(slot, plan3.slot_offset))
-                                            ? plan3.reload[static_cast<size_t>(slot)] : 0;
-                    int best_value = 0;
+                    int best = 0;
                     float best_d = std::numeric_limits<float>::max();
-                    for (int r = 0; r < kPlanes3Registers; ++r) {
-                        if (r == blocked && blocked != 0) continue;
-                        const int value = plan3.held[static_cast<size_t>(slot)][static_cast<size_t>(r)];
-                        const float d = weighted_distance2(biased, lut[static_cast<size_t>(amiga_lut_index(plan3.values[static_cast<size_t>(value)]))], pw);
-                        if (d < best_d) { best_d = d; best_value = value; }
+                    for (int c = 0; c < kRegisters; ++c) {
+                        const float d = weighted_distance2(biased, lut[static_cast<size_t>(lut_index[static_cast<size_t>(c)])], pw);
+                        if (d < best_d) { best_d = d; best = c; }
                     }
-                    frame.pixels[static_cast<size_t>(y) * width + x] = static_cast<uint8_t>(best_value);
-                    OKLab err = biased - lut[static_cast<size_t>(amiga_lut_index(plan3.values[static_cast<size_t>(best_value)]))];
-                    const float len = std::sqrt(err.L * err.L + err.a * err.a + err.b * err.b);
-                    if (len > kMaxFeedback) err = err * (kMaxFeedback / len);
-                    diffuser_.feedback(x, y, err);
+                    frame.pixels[static_cast<size_t>(y) * width + x] = static_cast<uint8_t>(best);
+                    diffuser_.feedback(x, y, clamp_feedback(biased - lut[static_cast<size_t>(lut_index[static_cast<size_t>(best)])]));
                 }
-                continue;
-            }
-            line.mode = HiresLineMode::Planes4;
-            for (int c = 0; c < kRegisters; ++c) line.colors[static_cast<size_t>(c)] = palette[static_cast<size_t>(c)];
-            for (int x = 0; x < width; ++x) {
-                const OKLab target = labs[static_cast<size_t>(y) * width + x];
-                const OKLab biased = diffuser_.adjust_target(x, y, target);
-                int best = 0;
-                float best_d = std::numeric_limits<float>::max();
-                for (int c = 0; c < kRegisters; ++c) {
-                    const float d = weighted_distance2(biased, lut[static_cast<size_t>(lut_index[static_cast<size_t>(c)])], pw);
-                    if (d < best_d) { best_d = d; best = c; }
-                }
-                frame.pixels[static_cast<size_t>(y) * width + x] = static_cast<uint8_t>(best);
-                OKLab err = biased - lut[static_cast<size_t>(lut_index[static_cast<size_t>(best)])];
-                const float len = std::sqrt(err.L * err.L + err.a * err.a + err.b * err.b);
-                if (len > kMaxFeedback) err = err * (kMaxFeedback / len);
-                diffuser_.feedback(x, y, err);
             }
         }
-    }
-    return frame;
+        return frame;
+    };
+
+    if (!sprites) return run_pass(nullptr, 0.f, 1.f);
+    const HiresFrame without = run_pass(nullptr, 0.f, 0.45f);
+    const HiresFrame plan = plan_sprites(without, labs, importance, options_, pw);
+    return run_pass(&plan, 0.5f, 1.f);
 }
 
 }  // namespace aic

@@ -15,6 +15,9 @@
 //  * hires multicolor may use 3-bitplane lines with a register reloaded every 32 pixels: every frame
 //    it makes passes hires_frame_problems() (what the hardware could not do), a picture of 20 colour
 //    bars shows more than 16 colours in a line, and the slot offsets follow the raster line;
+//  * sprites (level 3): the band layout (8 raster lines, 16 image lines interlaced, the last raster line
+//    free), hires_frame_problems() knows every rule, the encoder's frames pass it, sprite pixels are
+//    low-resolution pairs inside the windows, and a picture with many colours per line gets better;
 //  * Dynamic HiRes is saved as an IFF ILBM with a PCHG chunk, and a parser written here from the
 //    specification (not from the writer) reads back exactly the picture that was encoded, with
 //    and without ByteRun1 and with and without interlace;
@@ -557,6 +560,11 @@ bool has_problem(const HiresFrame& f, const std::string& text) {
     return false;
 }
 
+std::string first_problem(const HiresFrame& f) {
+    const std::vector<std::string> p = hires_frame_problems(f);
+    return p.empty() ? std::string() : ": " + p[0];
+}
+
 void test_planes3_validator() {
     std::printf("3-bitplane lines: what the hardware can show\n");
     HiresFrame f = planes3_frame(18);
@@ -657,6 +665,205 @@ void test_planes3_encoder() {
     check(pipeline.preview_source(bars, o).hires_stats.planes3_lines == 0, "the Dynamic HiRes preview does not");
 }
 
+// 40 cells of 16 pixels per line, 4 lines high, each a colour of its own (a pseudo-random one):
+// no line can show them all, and the playfield cannot get them right even with reloads.
+Image cells_picture(int width, int height) {
+    Image img(width, height);
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x) {
+            uint32_t h = static_cast<uint32_t>((y / 4) * 1000 + x / 16) * 2654435761u;
+            h ^= h >> 15;
+            img.at(x, y) = AmigaColor{static_cast<uint8_t>(h & 15), static_cast<uint8_t>((h >> 4) & 15), static_cast<uint8_t>((h >> 8) & 15)}.to_srgb();
+        }
+    return img;
+}
+
+HiresFrame encode_sprites(const Image& img, bool lace = false, bool sprites = true) {
+    auto diffuser = Registry<IErrorDiffuser>::instance().create("floyd-steinberg");
+    HiresEncoderOptions o;
+    o.common_background = true;
+    o.allow_planes3 = true;
+    o.allow_sprites = sprites;
+    o.lace = lace;
+    return HiresEncoder(*diffuser, o).encode(img);
+}
+
+// A frame by hand: `lines` lines of 640 pixels, no sprite pixels yet, all lines Planes4 with the same palette.
+HiresFrame sprite_frame(int lines, bool lace) {
+    HiresFrame f;
+    f.width = 640;
+    f.height = lines;
+    f.lace = lace;
+    f.common_background = true;
+    f.background = AmigaColor{1, 2, 3};
+    f.lines.resize(static_cast<size_t>(lines));
+    for (HiresLine& l : f.lines)
+        for (int c = 0; c < 16; ++c) l.colors[static_cast<size_t>(c)] = c == 0 ? f.background : AmigaColor{static_cast<uint8_t>(c), 0, 0};
+    f.pixels.assign(static_cast<size_t>(640) * lines, 0);
+    f.sprite_band_lines = sprite_band_lines(lace);
+    f.sprite_bands.resize(static_cast<size_t>(lines / f.sprite_band_lines));
+    f.sprite_pixels.assign(static_cast<size_t>(640) * lines, 0);
+    for (SpriteBand& b : f.sprite_bands) {
+        b.x = {{0, 64, 200, 608}};
+        for (int v = 1; v <= 15; ++v) b.colors[static_cast<size_t>(v)] = AmigaColor{0, static_cast<uint8_t>(v), static_cast<uint8_t>(15 - v)};
+    }
+    return f;
+}
+
+void set_sprite(HiresFrame& f, int x, int y, int value) {
+    f.sprite_pixels[static_cast<size_t>(y) * f.width + x] = f.sprite_pixels[static_cast<size_t>(y) * f.width + x + 1] = static_cast<uint8_t>(value);
+}
+
+void test_sprite_validator() {
+    std::printf("sprites: what the hardware can show\n");
+    // layout
+    HiresFrame f = sprite_frame(24, false);  // 3 bands of 8 raster lines
+    check(f.sprite_band_lines == 8 && sprite_band_lines(true) == 16, "a band is 8 raster lines, 16 image lines interlaced");
+    check(sprite_line_role(f, 6) == SpriteLine::Covered && sprite_line_role(f, 7) == SpriteLine::Free && sprite_line_role(f, 8) == SpriteLine::Covered &&
+              sprite_line_role(f, 23) == SpriteLine::Free,
+          "without interlace the last line of a band is free");
+    HiresFrame fl = sprite_frame(48, true);
+    check(sprite_line_role(fl, 13) == SpriteLine::Covered && sprite_line_role(fl, 14) == SpriteLine::Free && sprite_line_role(fl, 15) == SpriteLine::Free &&
+              sprite_line_role(fl, 16) == SpriteLine::Covered,
+          "interlaced, the last two image lines (one raster line in each field) are free");
+    HiresFrame fp = sprite_frame(27, false);
+    check(sprite_line_role(fp, 24) == SpriteLine::None && sprite_line_role(fp, 26) == SpriteLine::None && hires_frame_problems(fp).empty(),
+          "lines of a band that is not complete have no sprites" + first_problem(fp));
+    check(hires_frame_problems(f).empty(), "a frame with sprite bands and no sprite pixel is fine");
+
+    // sprite pixels
+    set_sprite(f, 0, 2, 5);
+    set_sprite(f, 30, 2, 15);
+    set_sprite(f, 64, 6, 1);
+    set_sprite(f, 66, 10, 7);
+    set_sprite(f, 608, 17, 3);
+    check(hires_frame_problems(f).empty(), "sprite pixels inside the windows are fine" + first_problem(f));
+    check(hires_pixel_color(f, 0, 2) == f.sprite_bands[0].colors[5] && hires_pixel_color(f, 1, 2) == f.sprite_bands[0].colors[5] &&
+              hires_pixel_color(f, 2, 2) == f.lines[2].colors[0] && hires_pixel_color(f, 66, 10) == f.sprite_bands[1].colors[7],
+          "a pixel shows the sprite colour of its band where there is a sprite, else the line's colour");
+    const Image dec = decode_hires(f);
+    check(dec.at(30, 2).r == f.sprite_bands[0].colors[15].to_srgb().r && dec.at(30, 2).g == f.sprite_bands[0].colors[15].to_srgb().g, "decode_hires shows sprite colours");
+    check(hires_stats(f).sprite_pixels == 10, "hires_stats counts the sprite pixels (two per sprite pixel)");
+
+    auto problem_with = [&](HiresFrame g, const std::string& text) { return has_problem(g, text); };
+    { HiresFrame g = f; set_sprite(g, 40, 3, 4); check(problem_with(g, "outside the sprite windows"), "a sprite pixel needs a window"); }
+    { HiresFrame g = f; set_sprite(g, 96, 3, 4); check(problem_with(g, "outside the sprite windows"), "a window is 32 pixels wide"); }
+    { HiresFrame g = f; set_sprite(g, 64, 7, 4); check(problem_with(g, "no sprites"), "no sprite pixel in a free line"); }
+    { HiresFrame g = f; g.sprite_pixels[static_cast<size_t>(3) * 640 + 71] = 4; check(problem_with(g, "differ"), "a sprite pixel is two HiRes pixels wide"); }
+    { HiresFrame g = f; set_sprite(g, 0, 3, 16); check(problem_with(g, "sprite value"), "sprite values go up to 15"); }
+    { HiresFrame g = f; g.sprite_bands[0].x[1] = 65; check(problem_with(g, "even"), "a window starts on an even pixel"); }
+    { HiresFrame g = f; g.sprite_bands[0].x[3] = 609; check(problem_with(g, "even"), "and inside the picture"); }
+    { HiresFrame g = f; g.sprite_bands[0].x[3] = 640 - 30; check(problem_with(g, "inside the picture"), "also at the right edge"); }
+    { HiresFrame g = f; g.sprite_bands[0].x[1] = 20; check(problem_with(g, "overlap"), "windows may not overlap"); }
+    { HiresFrame g = f; g.sprite_bands[0].x[1] = 32; check(!problem_with(g, "overlap"), "but may touch"); }
+    { HiresFrame g = f; g.sprite_bands.pop_back(); check(problem_with(g, "tables"), "one band per complete band of lines"); }
+    { HiresFrame g = f; g.sprite_band_lines = 16; check(problem_with(g, "band height"), "the band height follows the interlace"); }
+
+    // the free line
+    HiresFrame g = f;
+    g.lines[7].colors[3] = AmigaColor{9, 9, 9};
+    check(problem_with(g, "register 3"), "a free line may not change a register");
+    g = f;
+    g.lines[7].mode = HiresLineMode::Planes3;
+    g.lines[7].slot_offset = 18;
+    check(problem_with(g, "switch between"), "nor switch between 3 and 4 bitplanes");
+    g = f;
+    g.lines[6].mode = g.lines[7].mode = HiresLineMode::Planes3;
+    g.lines[6].slot_offset = 2; g.lines[7].slot_offset = 18;
+    for (int r = 0; r < 8; ++r) g.lines[6].colors[static_cast<size_t>(r)] = g.lines[7].colors[static_cast<size_t>(r)] = r == 0 ? g.background : AmigaColor{static_cast<uint8_t>(r), 1, 0};
+    g.lines[6].colors[7 + 4] = AmigaColor{6, 6, 6};
+    g.lines[6].reload[4] = 2;  // register 2 ends with (6, 6, 6)
+    check(problem_with(g, "register 2"), "a 3-bitplane free line must show the colours the line above ended with");
+    g.lines[7].colors[2] = AmigaColor{6, 6, 6};
+    check(hires_frame_problems(g).empty(), "with those colours it is fine" + first_problem(g));
+    g.lines[7].reload[5] = 3;
+    check(problem_with(g, "reload"), "and it reloads nothing");
+    check(planes3_end_colors(g.lines[6])[2] == AmigaColor{6, 6, 6} && planes3_end_colors(g.lines[6])[1] == AmigaColor{1, 1, 0}, "planes3_end_colors: the value of the last reload, else the starting colour");
+    // interlaced: the free line copies the line two above, not the one above
+    g = fl;
+    g.lines[14].colors[2] = AmigaColor{9, 9, 9};
+    check(problem_with(g, "register 2"), "interlaced, the free line is compared with the line two above (same field)");
+    g = fl;
+    g.lines[13].colors[2] = AmigaColor{9, 9, 9};
+    check(has_problem(g, "line 15:") && !has_problem(g, "line 14:"), "line 14 does not care what line 13 (the other field) has, line 15 does");
+
+    // a Planes3 line below sprites: the pixels the sprites cover need no valid value
+    g = sprite_frame(16, false);
+    g.lines[2].mode = HiresLineMode::Planes3;
+    g.lines[2].slot_offset = 2;
+    g.pixels[static_cast<size_t>(2) * 640 + 70] = 20;
+    check(problem_with(g, "no register holds"), "a playfield pixel must still be valid ...");
+    set_sprite(g, 70, 2, 1);
+    check(hires_frame_problems(g).empty(), "... unless a sprite covers it");
+
+    // not stored as PCHG
+    const std::string path = std::string(RENDERHAM_TMPDIR) + "/sprites.iff";
+    std::filesystem::remove(path);
+    std::string err;
+    check(!write_hires_pchg_ilbm(sprite_frame(16, false), path, {}, &err) && !std::filesystem::exists(path) && err.find("sprites") != std::string::npos,
+          "a frame with sprites is not written as PCHG");
+}
+
+void test_sprite_encoder() {
+    std::printf("hires multicolor: sprites\n");
+    const Image cells = cells_picture(640, 64);
+    const HiresFrame f = encode_sprites(cells);
+    const std::vector<std::string> problems = hires_frame_problems(f);
+    check(problems.empty(), "the frame is one the hardware could show" + std::string(problems.empty() ? "" : ": " + problems[0]));
+    check(f.sprite_band_lines == 8 && f.sprite_bands.size() == 8 && !f.lace, "8 bands of 8 lines");
+    const HiresStats s = hires_stats(f);
+    check(s.sprite_pixels > 2000, "sprites show a good part of this picture (" + std::to_string(s.sprite_pixels) + " pixels)");
+    check(s.max_colors_per_line > 28 && s.max_colors_per_line <= 28 + kSpriteColors, "a line shows more than 28 colours now (" + std::to_string(s.max_colors_per_line) + ", at most 43)");
+    const HiresFrame none = encode_sprites(cells, false, /*sprites=*/false);
+    check(none.sprite_band_lines == 0 && none.sprite_pixels.empty() && hires_stats(none).sprite_pixels == 0, "without allow_sprites there are none");
+    const double e_with = mean_error(cells, f), e_without = mean_error(cells, none);
+    check(e_with < e_without * 0.95, "and the picture gets closer to the original (" + std::to_string(e_with) + " against " + std::to_string(e_without) + ")");
+    check(encode_sprites(cells).sprite_pixels == f.sprite_pixels && encode_sprites(cells).pixels == f.pixels, "deterministic");
+
+    // interlaced: bands of 16 image lines, each field has its own sprite lines
+    const Image cells_lace = cells_picture(640, 64);
+    const HiresFrame fl = encode_sprites(cells_lace, /*lace=*/true);
+    check(hires_frame_problems(fl).empty() && fl.lace && fl.sprite_band_lines == 16 && fl.sprite_bands.size() == 4, "interlaced: 4 bands of 16 lines, and a valid frame");
+    bool odd = false, even = false;
+    for (int y = 0; y < 14; ++y)
+        for (int x = 0; x < 640; ++x)
+            if (fl.sprite_pixels[static_cast<size_t>(y) * 640 + x]) (y % 2 ? odd : even) = true;
+    check(odd && even, "both fields have sprite pixels in a band");
+
+    // a picture that is not a whole number of bands: the rest has no sprites, and fewer than a band has none at all
+    const HiresFrame fp = encode_sprites(cells_picture(640, 70));
+    bool rest = false;
+    for (int y = 64; y < 70; ++y)
+        for (int x = 0; x < 640; ++x) rest |= fp.sprite_pixels[static_cast<size_t>(y) * 640 + x] != 0;
+    check(hires_frame_problems(fp).empty() && fp.sprite_bands.size() == 8 && !rest, "lines of an incomplete band have none");
+    const HiresFrame tiny = encode_sprites(cells_picture(640, 6));
+    check(tiny.sprite_band_lines == 0 && hires_frame_problems(tiny).empty(), "a picture of fewer lines than a band has no sprites");
+
+    // other pictures: valid frames, and sprites that stay inside their rules
+    for (const Image& img : {banded_picture(640, 48), flat_picture(640, 40, RGBf{0.4f, 0.5f, 0.6f}), bars_picture(640, 40)}) {
+        const HiresFrame g = encode_sprites(img);
+        check(hires_frame_problems(g).empty(), "another picture gives a valid frame, too");
+    }
+    // Dynamic HiRes has none
+    check(encode(cells, "floyd-steinberg", nullptr, false).sprite_band_lines == 0, "Dynamic HiRes has no sprites");
+
+    // through the pipeline
+    ConversionPipeline pipeline;
+    ConversionOptions o;
+    o.display_mode = DisplayMode::HiresMulticolor;
+    o.target_width = 640;
+    o.target_height = 64;
+    o.fit_mode = FitMode::Stretch;
+    PreviewResult pv = pipeline.preview_source(cells, o);
+    check(pv.success && pv.hires_stats.sprite_pixels > 0 && hires_frame_problems(pv.hires_frame).empty(), "the pipeline preview uses sprites, and the frame is valid");
+    o.hires_sprites = false;
+    pv = pipeline.preview_source(cells, o);
+    check(pv.success && pv.hires_stats.sprite_pixels == 0 && pv.hires_frame.sprite_band_lines == 0, "hires_sprites = false leaves them out");
+    o.hires_sprites = true;
+    o.display_mode = DisplayMode::DynamicHires;
+    check(pipeline.preview_source(cells, o).hires_stats.sprite_pixels == 0, "Dynamic HiRes does not use them");
+}
+
 void test_flat_and_cancel() {
     std::printf("flat picture, ditherers, cancel\n");
     const RGBf c{0.8f, 0.3f, 0.5f};
@@ -697,7 +904,7 @@ void test_pipeline() {
     check(pv.success, "preview succeeds at width 640");
     check(pv.decoded.width() == 640 && pv.decoded.height() == 64, "decoded size");
     check(pv.hires_frame.lines.size() == 64 && pv.frame.pixel_codes.empty(), "a HiresFrame, no HAM6 frame");
-    check(pv.hires_stats.max_colors_per_line > 0 && pv.hires_stats.max_colors_per_line <= 28 && pv.hires_stats.colors_in_picture > 16,
+    check(pv.hires_stats.max_colors_per_line > 0 && pv.hires_stats.max_colors_per_line <= 28 + kSpriteColors && pv.hires_stats.colors_in_picture > 16,
           "statistics are filled in");
     check(pv.mean_oklab_error > 0.0 && pv.mean_oklab_error < 0.06, "mean error reported");
 
@@ -856,6 +1063,8 @@ int main() {
     test_strict_pchg();
     test_planes3_validator();
     test_planes3_encoder();
+    test_sprite_validator();
+    test_sprite_encoder();
     test_flat_and_cancel();
     test_pipeline();
     test_cli();

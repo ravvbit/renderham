@@ -175,6 +175,7 @@ bool write_hires_pchg_ilbm(const HiresFrame& frame, const std::string& path, con
     if (frame.lines.size() != static_cast<size_t>(frame.height) ||
         frame.pixels.size() != static_cast<size_t>(frame.width) * static_cast<size_t>(frame.height))
         return fail("the hires frame does not match its size");
+    if (frame.sprite_band_lines != 0) return fail("sprites cannot be stored as PCHG");
     for (const HiresLine& line : frame.lines)
         if (line.mode != HiresLineMode::Planes4) return fail("only lines of 16 colours can be stored as PCHG");
     for (uint8_t p : frame.pixels)

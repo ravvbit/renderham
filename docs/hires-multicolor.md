@@ -29,7 +29,7 @@ a boot disk; it is only verified in emulators so far, and not on an OCS Amiga wi
 | `--mode` | What it is |
 |---|---|
 | `dynamic-hires` | Trick 1 only: 640 wide, 16 colours of its own in every line, all 16 free. Known mode, and the baseline for the other one. Can be saved (IFF ILBM with a PCHG chunk, see below). |
-| `hires-multicolor` | Trick 1 with register 0 common to all lines, plus trick 2: where it pays, a line is drawn with 3 bitplanes and one register reloaded every 32 pixels (up to 28 colours). Trick 3 (sprites) is still to come. Preview only. |
+| `hires-multicolor` | Trick 1 with register 0 common to all lines, plus trick 2: where it pays, a line is drawn with 3 bitplanes and one register reloaded every 32 pixels (up to 28 colours), plus trick 3: four attached sprites per band of 8 raster lines, where the playfield is worst (15 more colours). Preview only. |
 
 Both use the same data (`HiresFrame`) and the same encoder (`HiresEncoderOptions::common_background`
 selects the mode). On the two test pictures of Amiga_OCS_tests (640x480, Floyd-Steinberg, renderHAM's
@@ -43,11 +43,18 @@ own quality figures; smaller error is better, larger SSIM is better):
 | coupe | dynamic-hires | – | 16 / 10.7 | 0.0278 | 0.00799 | 0.740 |
 | coupe | hires-multicolor, 16-colour lines only (step 1) | 0 | 16 / 10.5 | 0.0305 | 0.00942 | 0.706 |
 | coupe | hires-multicolor (step 2) | 240 of 480 | 26 / 13.8 | 0.0268 | 0.00760 | 0.739 |
+| bergsee | hires-multicolor with sprites (step 3) | 193 of 480 | 42 / 26.2 | 0.0288 | 0.00693 | 0.852 |
+| coupe | hires-multicolor with sprites (step 3) | 213 of 480 | 39 / 17.4 | 0.0262 | 0.00778 | 0.739 |
 
 The 3-bitplane lines help, but not as much as in Amiga_OCS_tests, whose own converter reaches a blurred error
 of 0.0052 on bergsee and 0.0061 on coupe (SSIM 0.896 and 0.757) when measured the same way. The
-reference optimises the pixels, the line palettes and the reloads together; this encoder chooses them one
-after the other, line by line. Sprites and a joint search are the next steps.
+reference optimises the pixels, the line palettes, the reloads and the sprites together; this encoder chooses
+them one after the other, line by line. A joint search is the next step.
+
+The sprites (step 3) help on bergsee and are about even on coupe: the mean error falls on both (by 3.5 % and
+2 %), SSIM rises on bergsee (+0.007) and is unchanged on coupe, the blurred error is a little lower on bergsee and a
+little higher on coupe. Without interlace (256 lines) they gain +0.012 SSIM on bergsee and lose 0.006 on coupe.
+A band's free line costs quality too (see below). One run per picture and setting, not a statement for all pictures.
 
 ## What this branch does
 
@@ -59,7 +66,7 @@ after the other, line by line. Sprites and a joint search are the next steps.
 | Save Dynamic HiRes as IFF ILBM + PCHG (`write_hires_pchg_ilbm`, `-o`) | done |
 | `--strict-pchg`: palettes within PCHG's limits (at most 7 changes per line; interlaced: one palette per pair of lines) | done |
 | Encoder level 2: 3-bitplane lines with reloads every 32 pixels, the better mode per line | done, see below |
-| Encoder level 3: sprites | open |
+| Encoder level 3: sprites, `--no-sprites` to leave them out | done, see below |
 | A better optimiser (Amiga_OCS_tests uses a joint search over pixels, line palettes and sprites) | open |
 | Preview in the GUI | open |
 
@@ -95,6 +102,48 @@ Then it is dithered with the usual ditherers, slot by slot. Dynamic HiRes never 
 reloads and the switch of BPLCON0, a 16-colour line on its 16 colour writes; the real programs have
 a budget per line (and the reference also leaves lines free for the sprites' colours). Until the player
 exists, nothing here claims that every line fits. It is the first thing to check when a display program is written.
+
+## Level 3: sprites
+
+What the hardware does (checked in the Amiga Hardware Reference Manual and the AmigaOS wiki, and as
+Amiga_OCS_tests uses it):
+
+* **Sprites are always low-resolution** on OCS and ECS: a sprite pixel is two HiRes pixels wide, a sprite is 16
+  pixels (32 HiRes pixels) wide and can start at every second HiRes pixel. (AGA can set the sprite resolution
+  separately; this model is for OCS.) With two sprites attached, a pixel has 4 bits: the value 0 is transparent and 1..15 select
+  the colour registers 17..31. Four attached pairs use eight DMA channels and all share these 15 colours.
+* **Interlace is no restriction.** A sprite line is one raster line, and each field can have its own sprite data
+  (it has its own copper list anyway), so in an interlaced picture a sprite line is one image line, not two.
+  Amiga_OCS_tests builds separate sprite lists for the two fields. Only with the same data in both fields would
+  a sprite be doubled in height.
+* The sprites sit in front of the playfield. Where a sprite pixel is 0 the playfield shows, so a window need
+  not be opaque.
+
+What the model (`HiresFrame::sprite_*`, `SpriteBand`) knows: a band is **8 raster lines** (so 8 image lines, or 16
+when interlaced) with four windows of 32 HiRes pixels at even positions that do not overlap, and the 15 colours of
+the band. The last raster line of each band shows no sprite: the sprite DMA needs it to read the control words of
+the next band (Amiga_OCS_tests: "Sprite-DMA braucht je Halbbild 1 Zeile Pause"), and the copper loads the 15 colours of the next
+band in it, which uses the whole free copper time of that line (it always has 15 slots, exactly enough for 15 colours).
+Such a **free line** changes no register and keeps the mode of the line above it in its field (no BPLCON0 write), so it
+shows the colours that line ended with; a 3-bitplane free line also reloads nothing. `hires_frame_problems()` checks all this,
+and sprite pixels (inside a window, in pairs, not in a free line).
+
+How the encoder works with it: the picture is encoded once without sprites. From that frame it takes, for each
+band, the error that the playfield leaves at every pixel (distance to the nearest colour available there). The
+four windows are the non-overlapping ones with the most error (a small dynamic programme), the 15 colours are fitted
+by k-means to the pixel pairs, weighted by that error, then a pair becomes a sprite pixel where the sprite's error is
+below `sprite_margin` (1.5) times the playfield's; the colours are fitted again to the pairs that were taken, three
+times. Then the picture is encoded a second time: the pixels under sprites no longer count when the line palettes are
+chosen, the sprite pixels are dithered with the 15 colours (one choice for both HiRes pixels of a pair), a free line copies
+what the line above ended with, and when a line chooses between 3 and 4 bitplanes, the cost for the free line below it counts.
+A margin above 1 is on purpose: the playfield no longer has to serve the pixels the sprites take over. On the two test
+pictures 0.8 and 10 were worse than 1.5 to 2. The encoder needs about twice as long as without sprites (it runs twice).
+
+**Not modelled, and worth doing:** (1) the copper time of a free line could also pay for a 3-bitplane line that reloads: the
+reference fills unused mid-line slots with the colour writes too. The free line here is the cheapest safe rule, and on
+coupe it costs about as much as the sprites bring. (2) The horizontal offset between sprite and playfield
+(HSTART = x / 2 + 0x80 in the reference, with its display window) is unverified here and belongs to the player. (3) The copper budget of the
+other lines, as above.
 
 ## What it does not do (decided)
 
@@ -164,9 +213,10 @@ renderHAM --mode dynamic-hires -i photo.jpg --fit fill --preview preview.png
 renderHAM --mode dynamic-hires -i photo.jpg --fit fill -o picture.iff
 renderHAM --mode dynamic-hires --strict-pchg -i photo.jpg --fit fill -o picture.iff
 renderHAM --mode hires-multicolor -i photo.jpg --fit fill --preview preview.png
+renderHAM --mode hires-multicolor --no-sprites -i photo.jpg --fit fill --preview preview.png
 ```
 
-For `hires-multicolor` the output line also tells how many lines were drawn with 3 bitplanes.
+For `hires-multicolor` the output line also tells how many lines were drawn with 3 bitplanes and how many pixels show a sprite.
 
 The width is 640, the default height 480 (interlaced). The output line gives the colours per line
 (most, mean) and in the whole picture, next to the usual error figures.

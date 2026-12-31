@@ -51,6 +51,10 @@ struct ConversionOptions {
     // the result; it costs some quality.
     bool strict_pchg = false;
 
+    // DisplayMode::HiresMulticolor only: use the four sprites per band (needs a picture of at least
+    // 8 lines, 16 interlaced). Off only to compare.
+    bool hires_sprites = true;
+
     // Applied first, before any scaling, if set.
     std::optional<CropSpec> crop;
 

@@ -13,7 +13,8 @@
 //      16 colours.
 // Optionally the palettes are kept within what the PCHG file format allows (max_changes_per_line,
 // line_group), see HiresEncoderOptions.
-// Colours reloaded in the middle of a line and sprites are the next steps.
+// Hires multicolor adds more (allow_planes3, allow_sprites): lines of 3 bitplanes with a register
+// reloaded every 32 pixels, and four attached sprites per band of lines; see the options.
 
 #include <functional>
 #include <utility>
@@ -39,6 +40,14 @@ struct HiresEncoderOptions {
     // one register reloaded in every 32-pixel slot (hires_frame.hpp, up to 28 colours in a line) and
     // use them where they lower the error clearly. Needs common_background and line_group 1.
     bool allow_planes3 = false;
+    // Hires multicolor level 3: four attached sprites per band of 8 raster lines (hires_frame.hpp) take
+    // over the places where the playfield colours are worst. Needs allow_planes3. The picture is
+    // encoded twice: once without sprites, to see where the error is, and once with them.
+    bool allow_sprites = false;
+    // A sprite pixel replaces the playfield where its error is below this multiple of the playfield's
+    // (before dithering). Above 1 on purpose: the playfield's palettes then no longer have to serve those
+    // pixels, and on the two test pictures 1.5 to 2 gave the best figures (0.8 and 10 were worse).
+    float sprite_margin = 1.5f;
     // A 3-bitplane line is used if its error is below this fraction of the 16-colour line's
     // (the reference project uses 0.9 to save copper time; here 1.0 gave the better pictures).
     float planes3_margin = 1.0f;

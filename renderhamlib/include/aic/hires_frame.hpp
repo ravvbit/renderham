@@ -16,8 +16,8 @@
 //     The multicolor mode keeps register 0 the same in every line (it also colours the border),
 //     because the tricks below need it that way: see HiresFrame::common_background.
 //   * A line with only 3 bitplanes uses 8 registers, and the copper can reload one of them every
-//     32 pixels while the line is drawn - up to 28 colours in one line. (Not produced yet.)
-//   * Four attached sprites add 15 more colours in a few places. (Not produced yet.)
+//     32 pixels while the line is drawn - up to 28 colours in one line.
+//   * Four attached sprites add 15 more colours in a few places: see SpriteBand below.
 // A pixel stores which of the line's colour values it shows; what is loaded into which register
 // at which position is the schedule of the line, and does not matter for decoding the picture.
 
@@ -53,6 +53,36 @@ inline int planes3_slot_start(int b, int slot_offset) { return b <= 0 ? 0 : kPla
 // The last slot that can reload a register on a line with this offset.
 inline int planes3_last_reload_slot(int slot_offset) { return slot_offset == 2 ? kPlanes3MaxSlot - 1 : kPlanes3MaxSlot; }
 
+// Sprites (numbers from Amiga_OCS_tests): four attached sprites, i.e. eight DMA channels, show 15
+// colours (registers 17..31, the 4-bit value 0 is transparent) in four windows of 32 HiRes pixels. They are
+// always low-resolution: one sprite pixel is two HiRes pixels wide, and a window can start at every
+// second pixel. A band of kSpriteBandRasterLines raster lines has one set of windows and colours; in
+// an interlaced picture a band therefore covers 16 image lines, and every field has sprite data of its
+// own (as it has its own copper list), so a sprite line is one image line, not two.
+// The last raster line of a band shows no sprite: the sprite DMA needs it to read the control words of the
+// next band, and the copper loads the 15 colours of the next band in it, which takes all its free
+// copper time. Such a "free" line changes no register and has the mode of the line above it in its field
+// (no BPLCON0 write): it shows the colours that line ended with, and a 3-bitplane free line reloads nothing.
+constexpr int kSpriteCount = 4;
+constexpr int kSpriteWidth = 32;  // HiRes pixels
+constexpr int kSpriteColors = 15;
+constexpr int kSpriteBandRasterLines = 8;
+
+// Image lines in a band (a picture with fewer lines than that has no sprites).
+inline int sprite_band_lines(bool lace) { return kSpriteBandRasterLines * (lace ? 2 : 1); }
+
+struct SpriteBand {
+    // Left edge of each of the four windows, in HiRes pixels: even, at least 0, at most width - 32, no
+    // two windows overlap. -1: not used.
+    std::array<int, kSpriteCount> x{{-1, -1, -1, -1}};
+    // colors[v], v = 1..15, is what the sprite value v shows (register 16 + v). colors[0] is not used.
+    std::array<AmigaColor, kSpriteColors + 1> colors{};
+};
+
+struct HiresLine;
+// The colours registers 0..7 hold at the end of a Planes3 line (after its last reload).
+std::array<AmigaColor, kPlanes3Registers> planes3_end_colors(const HiresLine& line);
+
 struct HiresLine {
     HiresLineMode mode = HiresLineMode::Planes4;
     // The colour values the line can show. Planes4: entries 0..15 are the 16 registers (entry 0 is
@@ -76,7 +106,23 @@ struct HiresFrame {
     std::vector<HiresLine> lines;
     // width*height, per pixel the index into lines[y].colors.
     std::vector<uint8_t> pixels;
+    // The picture is interlaced (two fields): only needed to know how the sprite bands are laid out.
+    bool lace = false;
+    // Sprites: 0 = none, otherwise the image lines per band (sprite_band_lines(lace)). Only complete
+    // bands have sprites: sprite_bands holds height / sprite_band_lines of them.
+    int sprite_band_lines = 0;
+    std::vector<SpriteBand> sprite_bands;
+    // width*height (or empty without sprites): 0 = the pixel shows the playfield, 1..15 = the pixel
+    // shows that colour of the sprite band. Both pixels of a low-resolution sprite pixel (x even and
+    // x + 1) have the same value; where a sprite pixel is not 0, `pixels` does not matter.
+    std::vector<uint8_t> sprite_pixels;
 };
+
+// What the sprites do in image line y: None (no sprites there), Covered (windows can show pixels) or
+// Free (no sprite, colours of the next band are loaded, no register changes). Lines in a band that is
+// not complete are None.
+enum class SpriteLine : uint8_t { None, Covered, Free };
+SpriteLine sprite_line_role(const HiresFrame& frame, int y);
 
 // What the hardware could not do with this frame, one sentence per problem (an empty list: it can
 // show the frame). Checked: sizes; a pixel index names a colour the line has (Planes4: below 16;
@@ -89,10 +135,14 @@ std::vector<std::string> hires_frame_problems(const HiresFrame& frame);
 // The picture as the Amiga shows it (every colour a 12-bit value, converted like AmigaColor::to_srgb).
 Image decode_hires(const HiresFrame& frame);
 
+// The colour pixel (x, y) shows: the sprite's if it has one there, else the line's.
+AmigaColor hires_pixel_color(const HiresFrame& frame, int x, int y);
+
 // Colour counts, to compare with other conversions: the most colours any one line shows, the mean
 // per line, and the number of different colours in the whole picture.
 struct HiresStats {
     int planes3_lines = 0;  // lines of 3 bitplanes with reloads
+    int sprite_pixels = 0;  // pixels that show a sprite colour
     int max_colors_per_line = 0;
     double mean_colors_per_line = 0.0;
     int colors_in_picture = 0;
