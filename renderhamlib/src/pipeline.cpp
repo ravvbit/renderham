@@ -74,11 +74,11 @@ std::string validate_options(const ConversionOptions& o) {
         return range_message("lookahead beam", kMinBeam, kMaxBeam);
     if (o.palette_refinement_iterations < 0 || o.palette_refinement_iterations > kMaxPaletteIterations)
         return range_message("palette refinement iterations", 0, kMaxPaletteIterations);
-    if (o.display_mode == DisplayMode::HiresMulticolor) {
-        if (o.target_width != kHiresMulticolorWidth)
-            return "hires multicolor needs a target width of " + std::to_string(kHiresMulticolorWidth);
-        if (o.target_height > kHiresMulticolorMaxHeight)
-            return range_message("target height (hires multicolor)", kMinDimension, kHiresMulticolorMaxHeight);
+    if (is_hires_mode(o.display_mode)) {
+        if (o.target_width != kHiresWidth)
+            return "the hires modes need a target width of " + std::to_string(kHiresWidth);
+        if (o.target_height > kHiresMaxHeight)
+            return range_message("target height (hires modes)", kMinDimension, kHiresMaxHeight);
     }
     return {};
 }
@@ -145,7 +145,7 @@ PreviewResult ConversionPipeline::preview_source(const Image& source, const Conv
     Image canvas = resize_image(*pre_scale, resize_opts);
     apply_color_correction(canvas, options.color_correction);
 
-    const bool hires = options.display_mode == DisplayMode::HiresMulticolor;
+    const bool hires = is_hires_mode(options.display_mode);
     if (!hires && !Registry<IPaletteQuantizer>::instance().contains(options.quantizer_name)) {
         result.error_message = "unknown palette quantizer '" + options.quantizer_name + "'";
         return result;
@@ -166,6 +166,7 @@ PreviewResult ConversionPipeline::preview_source(const Image& source, const Conv
         HiresEncoderOptions hires_opts;
         hires_opts.importance = importance.get();
         hires_opts.weights.chroma = options.chroma_weight;
+        hires_opts.common_background = options.display_mode == DisplayMode::HiresMulticolor;
         hires_opts.progress = options.progress;
         if (options.progress && !options.progress(0.f)) {
             result.cancelled = true;
@@ -253,9 +254,9 @@ ConversionResult ConversionPipeline::convert(const std::string& input_path, cons
         result.error_message = pv.error_message;
         return result;
     }
-    if (options.display_mode == DisplayMode::HiresMulticolor) {
-        // There is no file format for this mode yet; what it can do is the preview (preview_png_path).
-        result.error_message = "hires multicolor cannot be saved yet, only previewed";
+    if (is_hires_mode(options.display_mode)) {
+        // There is no file format for these modes yet; what they can do is the preview (preview_png_path).
+        result.error_message = "the hires modes cannot be saved yet, only previewed";
         return result;
     }
 

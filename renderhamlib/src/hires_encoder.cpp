@@ -26,14 +26,22 @@ struct LinePoint {
     float weight;
 };
 
-// Weighted k-means over `points`. centers[0] is the background colour and stays as it is; the
-// others are fitted. `warm` = centers[1..] already hold the colours of the line above.
+// Weighted k-means over `points`. The colours from `first` on are fitted; with first == 1,
+// centers[0] is the background colour and stays as it is. `warm` = the centres already hold the
+// colours of the line above.
 void fit_line_colors(const std::vector<LinePoint>& points, std::array<OKLab, kRegisters>& centers, bool warm,
-                     const PerceptualWeights& pw) {
+                     const PerceptualWeights& pw, int first) {
     const size_t n = points.size();
     if (n == 0) return;
 
     if (!warm) {
+        if (first == 0) {
+            // No fixed colour to start from: the weighted mean of the points.
+            OKLab sum{0.f, 0.f, 0.f};
+            double total = 0.0;
+            for (const LinePoint& p : points) { sum = sum + p.lab * p.weight; total += p.weight; }
+            centers[0] = total > 0.0 ? sum * static_cast<float>(1.0 / total) : points[0].lab;
+        }
         // Farthest-point seeding: each new colour goes where the pixels are worst served so far.
         std::vector<float> nearest(n);
         for (size_t i = 0; i < n; ++i) nearest[i] = weighted_distance2(points[i].lab, centers[0], pw);
@@ -70,7 +78,7 @@ void fit_line_colors(const std::vector<LinePoint>& points, std::array<OKLab, kRe
             sum[c] = sum[c] + points[i].lab * points[i].weight;
             weight[c] += points[i].weight;
         }
-        for (int c = 1; c < kRegisters; ++c) {
+        for (int c = first; c < kRegisters; ++c) {
             const size_t k = static_cast<size_t>(c);
             if (weight[k] > 0.f) {
                 centers[k] = sum[k] * (1.f / weight[k]);
@@ -108,8 +116,12 @@ HiresFrame HiresEncoder::encode(const Image& image) const {
         for (int x = 0; x < width; ++x)
             labs[static_cast<size_t>(y) * width + x] = srgb_to_oklab(image.at(x, y));
 
-    // Register 0 is the same in every line (it is also the colour of the border): the mean colour
-    // of the picture, which is a colour that is never far away.
+    // With common_background, register 0 is the same in every line (it is also the colour of the
+    // border): the mean colour of the picture, which is a colour that is never far away. Without
+    // it, the mean only seeds register 0 of the first line.
+    const bool common = options_.common_background;
+    const int first = common ? 1 : 0;
+    frame.common_background = common;
     OKLab mean{0.f, 0.f, 0.f};
     double wsum = 0.0;
     for (size_t i = 0; i < labs.size(); ++i) {
@@ -117,7 +129,8 @@ HiresFrame HiresEncoder::encode(const Image& image) const {
         wsum += importance[i];
     }
     if (wsum > 0.0) mean = mean * static_cast<float>(1.0 / wsum);
-    frame.background = quantize_oklab_to_amiga(mean, options_.weights);
+    const AmigaColor mean_color = quantize_oklab_to_amiga(mean, options_.weights);
+    if (common) frame.background = mean_color;
 
     const auto& lut = amiga_lab_lut();
     const PerceptualWeights& pw = options_.weights;
@@ -125,7 +138,7 @@ HiresFrame HiresEncoder::encode(const Image& image) const {
     const float sigma = std::max(0.5f, radius / 2.0f);
 
     std::array<OKLab, kRegisters> centers;
-    centers[0] = lut[static_cast<size_t>(amiga_lut_index(frame.background))];
+    centers[0] = lut[static_cast<size_t>(amiga_lut_index(mean_color))];
 
     diffuser_.begin(width, height);
     std::vector<LinePoint> points;
@@ -143,14 +156,16 @@ HiresFrame HiresEncoder::encode(const Image& image) const {
                 points.push_back({labs[p], row_weight * importance[p]});
             }
         }
-        fit_line_colors(points, centers, /*warm=*/y > 0, pw);
+        fit_line_colors(points, centers, /*warm=*/y > 0, pw, first);
 
         HiresLine& line = frame.lines[static_cast<size_t>(y)];
         line.mode = HiresLineMode::Planes4;
         std::array<int, kRegisters> lut_index{};
-        line.colors[0] = frame.background;
-        lut_index[0] = amiga_lut_index(frame.background);
-        for (int c = 1; c < kRegisters; ++c) {
+        if (common) {
+            line.colors[0] = frame.background;
+            lut_index[0] = amiga_lut_index(frame.background);
+        }
+        for (int c = first; c < kRegisters; ++c) {
             line.colors[static_cast<size_t>(c)] = quantize_oklab_to_amiga(centers[static_cast<size_t>(c)], pw);
             lut_index[static_cast<size_t>(c)] = amiga_lut_index(line.colors[static_cast<size_t>(c)]);
         }

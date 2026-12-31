@@ -5,10 +5,10 @@
 //
 // EXPERIMENTAL (branch feature/hires-multicolor): converts a canvas into a HiresFrame, see
 // hires_frame.hpp for the idea and the data. Step by step:
-//   1. Per line, 15 colours (plus the common background colour) are fitted to the pixels of that
-//      line and the few lines around it (weighted k-means in OKLab, started from the line above,
-//      so the colours move slowly from line to line). This is the "Dynamic HiRes" level: 16 of
-//      4096 colours per line.
+//   1. Per line, 16 colours (or 15 plus the common background colour, see common_background) are
+//      fitted to the pixels of that line and the few lines around it (weighted k-means in OKLab,
+//      started from the line above, so the colours move slowly from line to line). This is the
+//      "Dynamic HiRes" level: 16 of 4096 colours per line.
 //   2. The line is dithered with the same error diffusers as the HAM6 encoder, choosing among its
 //      16 colours.
 // Colours reloaded in the middle of a line and sprites are the next steps.
@@ -28,6 +28,9 @@ struct HiresEncoderOptions {
     const IImportanceMap* importance = nullptr;
     // The same perceptual weighting as in the HAM6 encoder (chroma against luminance).
     PerceptualWeights weights;
+    // true: register 0 is one colour for the whole picture (the hires multicolor mode needs that).
+    // false: Dynamic HiRes, every line may choose all 16 of its colours.
+    bool common_background = true;
     // Lines on each side of a line whose pixels also shape its palette (0 = the line alone).
     int window_radius = 3;
     // Called once per line with the fraction done; false stops the conversion (OperationCancelled,

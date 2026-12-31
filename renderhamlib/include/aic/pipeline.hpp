@@ -26,11 +26,18 @@ namespace aic {
 // What the picture is converted into.
 enum class DisplayMode {
     Ham6,             // the HAM6 picture, as an IFF ILBM file
-    // EXPERIMENTAL: more than 16 colours per line in HiRes without HAM (see hires_frame.hpp). The
-    // result is a HiresFrame and a preview; there is no file format for it yet, so convert()
-    // cannot save it. Needs a width of 640.
+    // EXPERIMENTAL, both of these: the result is a HiresFrame and a preview; there is no file
+    // format for them yet, so convert() cannot save them. They need a width of 640.
+    //
+    // Dynamic HiRes: 640 pixels wide, a palette of 16 colours of its own in every line.
+    DynamicHires,
+    // More than 16 colours per line in HiRes without HAM (see hires_frame.hpp). Not finished: for
+    // now it is Dynamic HiRes with register 0 the same in every line.
     HiresMulticolor,
 };
+
+// The modes whose result is a HiresFrame.
+inline bool is_hires_mode(DisplayMode m) { return m == DisplayMode::DynamicHires || m == DisplayMode::HiresMulticolor; }
 
 struct ConversionOptions {
     DisplayMode display_mode = DisplayMode::Ham6;
@@ -177,8 +184,8 @@ struct ConversionOptions {
 struct PreviewResult {
     bool success = false;
     std::string error_message;
-    HAM6Frame frame;  // empty in DisplayMode::HiresMulticolor
-    HiresFrame hires_frame;  // only in DisplayMode::HiresMulticolor
+    HAM6Frame frame;  // empty in the hires modes
+    HiresFrame hires_frame;  // only in the hires modes
     HiresStats hires_stats;  // dito
     Image decoded;  // decode_ham6(frame) (decode_hires(hires_frame)) - what the Amiga will actually show
     Image canvas;   // what the encoder was given (the reference for mean_oklab_error); empty unless options.keep_canvas

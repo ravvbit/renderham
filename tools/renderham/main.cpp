@@ -143,11 +143,13 @@ void print_usage(const char* prog) {
         "      --lace                Force the CAMG LACE (interlace) bit on\n"
         "      --no-lace             Force the CAMG LACE bit off\n"
         "                            (default: auto - on when --height >= 400)\n"
-        "      --mode <name>         ham6 (the default) | hires-multicolor (EXPERIMENTAL: more than\n"
-        "                            16 colors per line in HiRes without HAM; preview only, so\n"
+        "      --mode <name>         ham6 (the default) | dynamic-hires (EXPERIMENTAL: 640 pixels\n"
+        "                            wide, 16 colors of its own in every line) | hires-multicolor\n"
+        "                            (EXPERIMENTAL: more than 16 colors per line in HiRes without\n"
+        "                            HAM; not finished). The two hires modes are preview only, so\n"
         "                            --preview is required and -o is not used; width 640,\n"
         "                            defaults 640x480; most options of the HAM6 encoder, such\n"
-        "                            as the quantizer, have no effect there)\n"
+        "                            as the quantizer, have no effect there\n"
         "      --preview <path.png>  Also write a decoded PNG preview\n"
         "      --ham-map <path.png>  Also write a map of the HAM operation used per pixel\n"
         "                            (black = Select, red/green/blue = Modify R/G/B)\n"
@@ -371,8 +373,12 @@ int main(int argc, char** argv) {
         } else if (a == "--mode" && need_arg(i, argc, a.c_str())) {
             std::string m = argv[++i];
             if (m == "ham6") opts.display_mode = aic::DisplayMode::Ham6;
+            else if (m == "dynamic-hires") opts.display_mode = aic::DisplayMode::DynamicHires;
             else if (m == "hires-multicolor") opts.display_mode = aic::DisplayMode::HiresMulticolor;
-            else { std::cerr << "error: unknown --mode '" << m << "' (ham6 or hires-multicolor)\n"; return 1; }
+            else {
+                std::cerr << "error: unknown --mode '" << m << "' (ham6, dynamic-hires or hires-multicolor)\n";
+                return 1;
+            }
         } else if (a == "--preview" && need_arg(i, argc, a.c_str())) {
             opts.preview_png_path = argv[++i];
         } else if (a == "--ham-map" && need_arg(i, argc, a.c_str())) {
@@ -388,17 +394,18 @@ int main(int argc, char** argv) {
         }
     }
 
-    if (opts.display_mode == aic::DisplayMode::HiresMulticolor) {
-        // Experimental, preview only: there is no file format for this mode yet.
+    if (aic::is_hires_mode(opts.display_mode)) {
+        // Experimental, preview only: there is no file format for these modes yet.
+        const char* mode_name = opts.display_mode == aic::DisplayMode::DynamicHires ? "dynamic-hires" : "hires-multicolor";
         if (input_path.empty() || opts.preview_png_path.empty()) {
-            std::cerr << "error: --mode hires-multicolor needs --input and --preview (it cannot save a file yet)\n";
+            std::cerr << "error: --mode " << mode_name << " needs --input and --preview (it cannot save a file yet)\n";
             return 1;
         }
         if (!output_path.empty()) {
-            std::cerr << "error: --mode hires-multicolor cannot save a file yet, use --preview instead of --output\n";
+            std::cerr << "error: --mode " << mode_name << " cannot save a file yet, use --preview instead of --output\n";
             return 1;
         }
-        if (!width_given) opts.target_width = aic::limits::kHiresMulticolorWidth;
+        if (!width_given) opts.target_width = aic::limits::kHiresWidth;
         if (!height_given) opts.target_height = 480;
         aic::ImageTransform t;
         if (flip_h) t = t.then(aic::ImageTransform::flip_horizontal());
@@ -410,7 +417,7 @@ int main(int argc, char** argv) {
             std::cerr << "conversion failed: " << pv.error_message << "\n";
             return 1;
         }
-        std::cout << "wrote " << opts.preview_png_path << " (hires-multicolor, EXPERIMENTAL, " << opts.target_width << "x"
+        std::cout << "wrote " << opts.preview_png_path << " (" << mode_name << ", EXPERIMENTAL, " << opts.target_width << "x"
                   << opts.target_height << ", dither=" << opts.ditherer_name
                   << ", colors per line: max " << pv.hires_stats.max_colors_per_line << ", mean "
                   << pv.hires_stats.mean_colors_per_line << ", in the picture: " << pv.hires_stats.colors_in_picture
