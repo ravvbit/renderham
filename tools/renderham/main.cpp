@@ -143,6 +143,11 @@ void print_usage(const char* prog) {
         "      --lace                Force the CAMG LACE (interlace) bit on\n"
         "      --no-lace             Force the CAMG LACE bit off\n"
         "                            (default: auto - on when --height >= 400)\n"
+        "      --mode <name>         ham6 (the default) | hires-multicolor (EXPERIMENTAL: more than\n"
+        "                            16 colors per line in HiRes without HAM; preview only, so\n"
+        "                            --preview is required and -o is not used; width 640,\n"
+        "                            defaults 640x480; most options of the HAM6 encoder, such\n"
+        "                            as the quantizer, have no effect there)\n"
         "      --preview <path.png>  Also write a decoded PNG preview\n"
         "      --ham-map <path.png>  Also write a map of the HAM operation used per pixel\n"
         "                            (black = Select, red/green/blue = Modify R/G/B)\n"
@@ -221,6 +226,7 @@ int main(int argc, char** argv) {
     opts.quality_metrics = true;  // the CLI reports the perceptual figures, too (~50 ms at 320x256)
     int rotate_quarter_turns = 0;
     bool flip_h = false, flip_v = false;
+    bool width_given = false, height_given = false;
 
     // --profile first, wherever it stands on the command line, so that the options that set one of
     // its four values by hand (--quantizer, --palette-iterations, --lookahead, --lookahead-beam)
@@ -280,8 +286,10 @@ int main(int argc, char** argv) {
             opts.crop = spec;
         } else if (a == "--width" && need_arg(i, argc, a.c_str())) {
             opts.target_width = parse_int("--width", argv[++i], aic::limits::kMinDimension, aic::limits::kMaxDimension);
+            width_given = true;
         } else if (a == "--height" && need_arg(i, argc, a.c_str())) {
             opts.target_height = parse_int("--height", argv[++i], aic::limits::kMinDimension, aic::limits::kMaxDimension);
+            height_given = true;
         } else if (a == "--pixel-aspect" && need_arg(i, argc, a.c_str())) {
             opts.pixel_aspect_ratio = parse_float("--pixel-aspect", argv[++i], aic::limits::kMinPixelAspect, aic::limits::kMaxPixelAspect);
         } else if (a == "--brightness" && need_arg(i, argc, a.c_str())) {
@@ -360,6 +368,11 @@ int main(int argc, char** argv) {
             opts.lace = true;
         } else if (a == "--no-lace") {
             opts.lace = false;
+        } else if (a == "--mode" && need_arg(i, argc, a.c_str())) {
+            std::string m = argv[++i];
+            if (m == "ham6") opts.display_mode = aic::DisplayMode::Ham6;
+            else if (m == "hires-multicolor") opts.display_mode = aic::DisplayMode::HiresMulticolor;
+            else { std::cerr << "error: unknown --mode '" << m << "' (ham6 or hires-multicolor)\n"; return 1; }
         } else if (a == "--preview" && need_arg(i, argc, a.c_str())) {
             opts.preview_png_path = argv[++i];
         } else if (a == "--ham-map" && need_arg(i, argc, a.c_str())) {
@@ -373,6 +386,38 @@ int main(int argc, char** argv) {
             print_usage(argv[0]);
             return 1;
         }
+    }
+
+    if (opts.display_mode == aic::DisplayMode::HiresMulticolor) {
+        // Experimental, preview only: there is no file format for this mode yet.
+        if (input_path.empty() || opts.preview_png_path.empty()) {
+            std::cerr << "error: --mode hires-multicolor needs --input and --preview (it cannot save a file yet)\n";
+            return 1;
+        }
+        if (!output_path.empty()) {
+            std::cerr << "error: --mode hires-multicolor cannot save a file yet, use --preview instead of --output\n";
+            return 1;
+        }
+        if (!width_given) opts.target_width = aic::limits::kHiresMulticolorWidth;
+        if (!height_given) opts.target_height = 480;
+        aic::ImageTransform t;
+        if (flip_h) t = t.then(aic::ImageTransform::flip_horizontal());
+        if (flip_v) t = t.then(aic::ImageTransform::flip_vertical());
+        opts.source_transform = t.then(aic::ImageTransform::rotate_cw(rotate_quarter_turns));
+        aic::ConversionPipeline hires_pipeline;
+        aic::PreviewResult pv = hires_pipeline.preview(input_path, opts);
+        if (!pv.success) {
+            std::cerr << "conversion failed: " << pv.error_message << "\n";
+            return 1;
+        }
+        std::cout << "wrote " << opts.preview_png_path << " (hires-multicolor, EXPERIMENTAL, " << opts.target_width << "x"
+                  << opts.target_height << ", dither=" << opts.ditherer_name
+                  << ", colors per line: max " << pv.hires_stats.max_colors_per_line << ", mean "
+                  << pv.hires_stats.mean_colors_per_line << ", in the picture: " << pv.hires_stats.colors_in_picture
+                  << ", mean OKLab error=" << pv.mean_oklab_error;
+        if (pv.metrics.valid) std::cout << ", blurred error=" << pv.metrics.blurred_error << ", SSIM=" << pv.metrics.ssim;
+        std::cout << ")\n";
+        return 0;
     }
 
     if (input_path.empty() || output_path.empty()) {

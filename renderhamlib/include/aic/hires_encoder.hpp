@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
+#pragma once
+// aic/hires_encoder.hpp
+//
+// EXPERIMENTAL (branch feature/hires-multicolor): converts a canvas into a HiresFrame, see
+// hires_frame.hpp for the idea and the data. Step by step:
+//   1. Per line, 15 colours (plus the common background colour) are fitted to the pixels of that
+//      line and the few lines around it (weighted k-means in OKLab, started from the line above,
+//      so the colours move slowly from line to line). This is the "Dynamic HiRes" level: 16 of
+//      4096 colours per line.
+//   2. The line is dithered with the same error diffusers as the HAM6 encoder, choosing among its
+//      16 colours.
+// Colours reloaded in the middle of a line and sprites are the next steps.
+
+#include <functional>
+#include <utility>
+
+#include "aic/dither.hpp"
+#include "aic/hires_frame.hpp"
+#include "aic/image.hpp"
+#include "aic/importance.hpp"
+
+namespace aic {
+
+struct HiresEncoderOptions {
+    // nullptr = every pixel counts the same.
+    const IImportanceMap* importance = nullptr;
+    // The same perceptual weighting as in the HAM6 encoder (chroma against luminance).
+    PerceptualWeights weights;
+    // Lines on each side of a line whose pixels also shape its palette (0 = the line alone).
+    int window_radius = 3;
+    // Called once per line with the fraction done; false stops the conversion (OperationCancelled,
+    // declared in ham6_encoder.hpp).
+    std::function<bool(float fraction)> progress;
+};
+
+class HiresEncoder {
+public:
+    HiresEncoder(IErrorDiffuser& diffuser, HiresEncoderOptions options = {})
+        : diffuser_(diffuser), options_(std::move(options)) {}
+
+    HiresFrame encode(const Image& image) const;
+
+private:
+    IErrorDiffuser& diffuser_;
+    HiresEncoderOptions options_;
+};
+
+}  // namespace aic

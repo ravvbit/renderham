@@ -11,6 +11,8 @@
 #include "aic/dither.hpp"
 #include "aic/exif.hpp"
 #include "aic/ham6_encoder.hpp"
+#include "aic/hires_encoder.hpp"
+#include "aic/hires_frame.hpp"
 #include "aic/ilbm_writer.hpp"
 #include "aic/image.hpp"
 #include "aic/importance.hpp"

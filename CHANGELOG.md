@@ -13,6 +13,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **EXPERIMENTAL**: `--mode hires-multicolor` in the command line tool (and `DisplayMode::HiresMulticolor` in
+  the library): more than 16 colours per line in HiRes (640 wide) on an OCS Amiga, without HAM. A first
+  step: every line gets its own 16 of the 4096 colours (the "Dynamic HiRes" level). Preview only -
+  there is no file format for it yet, so it cannot be saved. See `docs/hires-multicolor.md`.
 - **GUI**: **Integer scaling only** in the *Crop* box. The width of the crop box is then always a whole
   multiple of the target width and its height a whole multiple of the target height (for 100×50: widths 100,
   200, 300 … and heights 50, 100, 150 …), so every target pixel stands for the same block of source pixels.

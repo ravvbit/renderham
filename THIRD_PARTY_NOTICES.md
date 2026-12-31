@@ -21,6 +21,20 @@ The stb libraries are available under **your choice of** the MIT License or the 
 included here unmodified. Their MIT copyright line is
 `Copyright (c) 2017 Sean Barrett`.
 
+## Ideas and measurements taken over
+
+### Amiga_OCS_tests (experimental hires multicolor mode)
+
+The experimental mode `hires-multicolor` (`aic/hires_frame.hpp`, `aic/hires_encoder.hpp`) is based on
+the way [Amiga_OCS_tests](https://github.com/MacGyver4B/Amiga_OCS_tests) by natas (MacGyver4B)
+shows more than 16 colours per line in HiRes on an OCS Amiga: one colour table per line, colour
+registers reloaded by the copper in the middle of a line, and four attached sprites. The hardware
+figures (colour clocks, slot positions, sprite bands) come from there. The project is licensed
+under the MIT License, `Copyright (c) 2026 natas`.
+
+No source code of that project is included so far; the encoder here is written anew. Where code is
+ported later, the file will say so and keep that copyright line.
+
 ## Used but not included
 
 ### wxWidgets (GUI only)

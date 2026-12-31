@@ -5,8 +5,10 @@
 #include <algorithm>
 #include <cmath>
 #include <sstream>
+#include <string>
 
 #include "aic/ham_maps.hpp"
+#include "aic/hires_encoder.hpp"
 #include "aic/ilbm_writer.hpp"
 #include "aic/importance.hpp"
 #include "aic/registry.hpp"
@@ -21,6 +23,29 @@ std::string range_message(const char* field, double lo, double hi) {
     std::ostringstream os;
     os << field << " must be between " << lo << " and " << hi;
     return os.str();
+}
+
+// What both modes do after the encoder: the quality figures and the optional PNG files. The
+// decoded picture is in result->decoded already.
+void finish_preview(const Image& canvas, const ConversionOptions& options, PreviewResult* result) {
+    // Quality metric: mean OKLab distance between source canvas and what
+    // the Amiga actually shows - useful for A/B-ing ditherers/quantizers
+    // without opening an emulator.
+    double sum = 0.0;
+    for (int y = 0; y < canvas.height(); ++y) {
+        for (int x = 0; x < canvas.width(); ++x) {
+            OKLab a = srgb_to_oklab(canvas.at(x, y));
+            OKLab b = srgb_to_oklab(result->decoded.at(x, y));
+            sum += std::sqrt(static_cast<double>(distance2(a, b)));
+        }
+    }
+    result->mean_oklab_error = sum / (static_cast<double>(canvas.width()) * canvas.height());
+    if (options.quality_metrics) result->metrics = compute_quality_metrics(canvas, result->decoded);
+
+    if (!options.preview_png_path.empty()) result->decoded.save_png(options.preview_png_path);
+    if (!options.canvas_png_path.empty()) canvas.save_png(options.canvas_png_path);
+    if (!options.error_map_png_path.empty())
+        make_error_map(canvas, result->decoded).save_png(options.error_map_png_path);
 }
 
 }  // namespace
@@ -49,6 +74,12 @@ std::string validate_options(const ConversionOptions& o) {
         return range_message("lookahead beam", kMinBeam, kMaxBeam);
     if (o.palette_refinement_iterations < 0 || o.palette_refinement_iterations > kMaxPaletteIterations)
         return range_message("palette refinement iterations", 0, kMaxPaletteIterations);
+    if (o.display_mode == DisplayMode::HiresMulticolor) {
+        if (o.target_width != kHiresMulticolorWidth)
+            return "hires multicolor needs a target width of " + std::to_string(kHiresMulticolorWidth);
+        if (o.target_height > kHiresMulticolorMaxHeight)
+            return range_message("target height (hires multicolor)", kMinDimension, kHiresMulticolorMaxHeight);
+    }
     return {};
 }
 
@@ -114,7 +145,8 @@ PreviewResult ConversionPipeline::preview_source(const Image& source, const Conv
     Image canvas = resize_image(*pre_scale, resize_opts);
     apply_color_correction(canvas, options.color_correction);
 
-    if (!Registry<IPaletteQuantizer>::instance().contains(options.quantizer_name)) {
+    const bool hires = options.display_mode == DisplayMode::HiresMulticolor;
+    if (!hires && !Registry<IPaletteQuantizer>::instance().contains(options.quantizer_name)) {
         result.error_message = "unknown palette quantizer '" + options.quantizer_name + "'";
         return result;
     }
@@ -126,10 +158,37 @@ PreviewResult ConversionPipeline::preview_source(const Image& source, const Conv
         result.error_message = "unknown importance map '" + options.importance_name + "'";
         return result;
     }
-    auto quantizer = Registry<IPaletteQuantizer>::instance().create(options.quantizer_name);
     auto diffuser = Registry<IErrorDiffuser>::instance().create(options.ditherer_name);
     auto importance = Registry<IImportanceMap>::instance().create(options.importance_name);
     diffuser->set_strength(options.dither_strength);
+
+    if (hires) {
+        HiresEncoderOptions hires_opts;
+        hires_opts.importance = importance.get();
+        hires_opts.weights.chroma = options.chroma_weight;
+        hires_opts.progress = options.progress;
+        if (options.progress && !options.progress(0.f)) {
+            result.cancelled = true;
+            result.error_message = "cancelled";
+            return result;
+        }
+        try {
+            result.hires_frame = HiresEncoder(*diffuser, hires_opts).encode(canvas);
+        } catch (const OperationCancelled&) {
+            result.cancelled = true;
+            result.error_message = "cancelled";
+            return result;
+        }
+        result.hires_stats = hires_stats(result.hires_frame);
+        result.decoded = decode_hires(result.hires_frame);
+        if (options.keep_canvas) result.canvas = canvas;
+        result.lace = options.lace.has_value() ? *options.lace : (result.hires_frame.height >= 400);
+        finish_preview(canvas, options, &result);
+        result.success = true;
+        return result;
+    }
+
+    auto quantizer = Registry<IPaletteQuantizer>::instance().create(options.quantizer_name);
 
     HAM6EncoderOptions encoder_opts;
     encoder_opts.palette_refinement_iterations = options.palette_refinement_iterations;
@@ -177,24 +236,8 @@ PreviewResult ConversionPipeline::preview_source(const Image& source, const Conv
     if (options.keep_canvas) result.canvas = canvas;
     result.lace = options.lace.has_value() ? *options.lace : (result.frame.height >= 400);
 
-    // Quality metric: mean OKLab distance between source canvas and what
-    // HAM6 actually reproduced - useful for A/B-ing ditherers/quantizers
-    // without opening an emulator.
-    double sum = 0.0;
-    for (int y = 0; y < canvas.height(); ++y) {
-        for (int x = 0; x < canvas.width(); ++x) {
-            OKLab a = srgb_to_oklab(canvas.at(x, y));
-            OKLab b = srgb_to_oklab(result.decoded.at(x, y));
-            sum += std::sqrt(static_cast<double>(distance2(a, b)));
-        }
-    }
-    result.mean_oklab_error = sum / (static_cast<double>(canvas.width()) * canvas.height());
-    if (options.quality_metrics) result.metrics = compute_quality_metrics(canvas, result.decoded);
-
-    if (!options.preview_png_path.empty()) result.decoded.save_png(options.preview_png_path);
-    if (!options.canvas_png_path.empty()) canvas.save_png(options.canvas_png_path);
+    finish_preview(canvas, options, &result);
     if (!options.ham_map_png_path.empty()) make_ham_map(result.frame).save_png(options.ham_map_png_path);
-    if (!options.error_map_png_path.empty()) make_error_map(canvas, result.decoded).save_png(options.error_map_png_path);
 
     result.success = true;
     return result;
@@ -208,6 +251,11 @@ ConversionResult ConversionPipeline::convert(const std::string& input_path, cons
     if (!pv.success) {
         result.cancelled = pv.cancelled;
         result.error_message = pv.error_message;
+        return result;
+    }
+    if (options.display_mode == DisplayMode::HiresMulticolor) {
+        // There is no file format for this mode yet; what it can do is the preview (preview_png_path).
+        result.error_message = "hires multicolor cannot be saved yet, only previewed";
         return result;
     }
 

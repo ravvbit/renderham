@@ -15,6 +15,7 @@
 #include "aic/color_correction.hpp"
 #include "aic/crop.hpp"
 #include "aic/ham6_encoder.hpp"
+#include "aic/hires_frame.hpp"
 #include "aic/limits.hpp"
 #include "aic/quality_metrics.hpp"
 #include "aic/transform.hpp"
@@ -22,7 +23,18 @@
 
 namespace aic {
 
+// What the picture is converted into.
+enum class DisplayMode {
+    Ham6,             // the HAM6 picture, as an IFF ILBM file
+    // EXPERIMENTAL: more than 16 colours per line in HiRes without HAM (see hires_frame.hpp). The
+    // result is a HiresFrame and a preview; there is no file format for it yet, so convert()
+    // cannot save it. Needs a width of 640.
+    HiresMulticolor,
+};
+
 struct ConversionOptions {
+    DisplayMode display_mode = DisplayMode::Ham6;
+
     // Applied first, before any scaling, if set.
     std::optional<CropSpec> crop;
 
@@ -165,8 +177,10 @@ struct ConversionOptions {
 struct PreviewResult {
     bool success = false;
     std::string error_message;
-    HAM6Frame frame;
-    Image decoded;  // decode_ham6(frame) - what the Amiga will actually show
+    HAM6Frame frame;  // empty in DisplayMode::HiresMulticolor
+    HiresFrame hires_frame;  // only in DisplayMode::HiresMulticolor
+    HiresStats hires_stats;  // dito
+    Image decoded;  // decode_ham6(frame) (decode_hires(hires_frame)) - what the Amiga will actually show
     Image canvas;   // what the encoder was given (the reference for mean_oklab_error); empty unless options.keep_canvas
     double mean_oklab_error = 0.0;
     QualityMetrics metrics;  // valid only if options.quality_metrics
