@@ -54,4 +54,23 @@ bool write_hires_ilbm(const HiresFrame& frame, const std::string& path, const Hi
 bool parse_hires_ilbm(const uint8_t* data, size_t size, HiresFrame* out, std::string* error_out = nullptr);
 bool read_hires_ilbm(const std::string& path, HiresFrame* out, std::string* error_out = nullptr);
 
+// ---- Dynamic HiRes: the other file the hires modes save
+
+// EXPERIMENTAL: reads a Dynamic HiRes picture as write_hires_pchg_ilbm() makes it (or any IFF ILBM of 4 bitplanes, HiRes,
+// without HAM, with or without a PCHG chunk): CMAP is the palette line 0 starts with, PCHG changes it from line to line,
+// BODY holds the register of each pixel. The frame has lines of 16 colours (HiresLineMode::Planes4), no common background
+// and no sprites. First version: PCHG uncompressed in its 12-bit form, which is what the writer produces; Huffman
+// compression and the 32-bit form are refused with a message that says which, as are changes of registers 16 to 31 and
+// changes for lines outside the picture. A file with an HMCH chunk is a hires multicolor picture and is refused here
+// (read_hires_ilbm() reads it). Returns false and writes error_out if the data is not such a file; `out` is left alone then.
+bool parse_hires_pchg_ilbm(const uint8_t* data, size_t size, HiresFrame* out, std::string* error_out = nullptr);
+bool read_hires_pchg_ilbm(const std::string& path, HiresFrame* out, std::string* error_out = nullptr);
+
+// Either of the two: the HMCH chunk decides. `kind_out` (optional) says which one it was.
+enum class HiresFileKind { Multicolor, DynamicHires };
+bool parse_hires_file(const uint8_t* data, size_t size, HiresFrame* out, HiresFileKind* kind_out = nullptr,
+                      std::string* error_out = nullptr);
+bool read_hires_file(const std::string& path, HiresFrame* out, HiresFileKind* kind_out = nullptr,
+                     std::string* error_out = nullptr);
+
 }  // namespace aic

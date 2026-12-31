@@ -326,6 +326,44 @@ bool unpack_row(const uint8_t*& p, const uint8_t* end, uint8_t* dst, size_t n) {
 
 bool color_word_ok(unsigned w) { return (w & 0xF000u) == 0; }
 
+// BODY -> `rows` rows of row_bytes bytes (plane after plane, line after line). Returns "" or what is wrong.
+std::string unpack_body(const Chunk& body, unsigned compression, size_t row_bytes, size_t rows, std::vector<uint8_t>* planar) {
+    planar->assign(row_bytes * rows, 0);
+    if (compression == 0) {
+        if (body.size < planar->size()) return "BODY: the chunk is too short";
+        std::memcpy(planar->data(), body.data, planar->size());
+        return "";
+    }
+    const uint8_t* p = body.data;
+    const uint8_t* const body_end = body.data + body.size;
+    for (size_t r = 0; r < rows; ++r)
+        if (!unpack_row(p, body_end, &(*planar)[r * row_bytes], row_bytes))
+            return "BODY: the compressed data is cut off or broken in row " + std::to_string(r);
+    return "";
+}
+
+// The whole file, up to kMaxFileSize.
+bool read_all_bytes(const std::string& path, std::vector<uint8_t>* bytes, std::string* error_out) {
+    std::ifstream in(detail::utf8_path(path), std::ios::binary | std::ios::ate);
+    if (!in) {
+        if (error_out) *error_out = "could not open input file: " + path;
+        return false;
+    }
+    const std::streamoff length = in.tellg();
+    if (length < 0 || static_cast<unsigned long long>(length) > kMaxFileSize) {
+        if (error_out) *error_out = "the file is too large: " + path;
+        return false;
+    }
+    bytes->assign(static_cast<size_t>(length), 0);
+    in.seekg(0);
+    in.read(reinterpret_cast<char*>(bytes->data()), length);
+    if (!in) {
+        if (error_out) *error_out = "read failed for: " + path;
+        return false;
+    }
+    return true;
+}
+
 }  // namespace
 
 bool parse_hires_ilbm(const uint8_t* data, size_t size, HiresFrame* out, std::string* error_out) {
@@ -501,15 +539,10 @@ bool parse_hires_ilbm(const uint8_t* data, size_t size, HiresFrame* out, std::st
     // ---- BODY: the registers
     const size_t row_bytes = static_cast<size_t>(iff::row_bytes_for(width));
     const size_t rows = static_cast<size_t>(height) * kPlanes;
-    std::vector<uint8_t> planar(row_bytes * rows);
-    if (compression == 0) {
-        if (body.size < planar.size()) return fail("BODY: the chunk is too short");
-        std::memcpy(planar.data(), body.data, planar.size());
-    } else {
-        const uint8_t* p = body.data;
-        const uint8_t* const body_end = body.data + body.size;
-        for (size_t r = 0; r < rows; ++r)
-            if (!unpack_row(p, body_end, &planar[r * row_bytes], row_bytes)) return fail("BODY: the compressed data is cut off or broken in row " + std::to_string(r));
+    std::vector<uint8_t> planar;
+    {
+        const std::string why = unpack_body(body, compression, row_bytes, rows, &planar);
+        if (!why.empty()) return fail(why);
     }
     f.pixels.resize(static_cast<size_t>(width) * static_cast<size_t>(height));
     for (int y = 0; y < height; ++y) {
@@ -545,24 +578,186 @@ bool parse_hires_ilbm(const uint8_t* data, size_t size, HiresFrame* out, std::st
 }
 
 bool read_hires_ilbm(const std::string& path, HiresFrame* out, std::string* error_out) {
-    std::ifstream in(detail::utf8_path(path), std::ios::binary | std::ios::ate);
-    if (!in) {
-        if (error_out) *error_out = "could not open input file: " + path;
-        return false;
-    }
-    const std::streamoff length = in.tellg();
-    if (length < 0 || static_cast<unsigned long long>(length) > kMaxFileSize) {
-        if (error_out) *error_out = "the file is too large: " + path;
-        return false;
-    }
-    std::vector<uint8_t> bytes(static_cast<size_t>(length));
-    in.seekg(0);
-    in.read(reinterpret_cast<char*>(bytes.data()), length);
-    if (!in) {
-        if (error_out) *error_out = "read failed for: " + path;
-        return false;
-    }
+    std::vector<uint8_t> bytes;
+    if (!read_all_bytes(path, &bytes, error_out)) return false;
     return parse_hires_ilbm(bytes.data(), bytes.size(), out, error_out);
+}
+
+// ---- Dynamic HiRes: an IFF ILBM of 4 bitplanes with a PCHG chunk (what write_hires_pchg_ilbm() makes)
+
+bool parse_hires_pchg_ilbm(const uint8_t* data, size_t size, HiresFrame* out, std::string* error_out) {
+    auto fail = [&](const std::string& message) {
+        if (error_out) *error_out = message;
+        return false;
+    };
+    if (!out) return fail("no output frame");
+    if (!data || size < 12 || std::memcmp(data, "FORM", 4) != 0) return fail("not an IFF file");
+    const uint32_t form_size = be32(data + 4);
+    if (form_size < 4 || form_size > size - 8) return fail("the file is cut off (the FORM is longer than the file)");
+    if (std::memcmp(data + 8, "ILBM", 4) != 0) return fail("not an IFF ILBM picture");
+
+    Chunk bmhd, cmap, camg, pchg, hmch, body;
+    size_t pos = 12;
+    const size_t end = 8 + static_cast<size_t>(form_size);
+    while (end - pos >= 8) {
+        const uint8_t* id = data + pos;
+        const uint32_t csize = be32(id + 4);
+        if (csize > end - pos - 8) return fail(std::string("the chunk ") + std::string(reinterpret_cast<const char*>(id), 4) + " is cut off");
+        Chunk* target = nullptr;
+        if (std::memcmp(id, "BMHD", 4) == 0) target = &bmhd;
+        else if (std::memcmp(id, "CMAP", 4) == 0) target = &cmap;
+        else if (std::memcmp(id, "CAMG", 4) == 0) target = &camg;
+        else if (std::memcmp(id, "PCHG", 4) == 0) target = &pchg;
+        else if (std::memcmp(id, "HMCH", 4) == 0) target = &hmch;
+        else if (std::memcmp(id, "BODY", 4) == 0) target = &body;
+        if (target) {
+            if (target->present) return fail(std::string("the chunk ") + std::string(reinterpret_cast<const char*>(id), 4) + " appears twice");
+            target->present = true;
+            target->data = id + 8;
+            target->size = csize;
+        }
+        pos += 8 + static_cast<size_t>(csize) + (csize & 1u);
+        if (pos > end) break;
+    }
+    if (hmch.present) return fail("this is a hires multicolor picture (it has an HMCH chunk), not a Dynamic HiRes one");
+    if (!bmhd.present || bmhd.size < 20) return fail("the BMHD chunk is missing or too short");
+    if (!cmap.present) return fail("the CMAP chunk is missing");
+    if (!body.present) return fail("the BODY chunk is missing");
+
+    const int width = bmhd.data[0] << 8 | bmhd.data[1];
+    const int height = bmhd.data[2] << 8 | bmhd.data[3];
+    const unsigned planes = bmhd.data[8], masking = bmhd.data[9], compression = bmhd.data[10];
+    bool lace = false;
+    if (camg.present) {
+        if (camg.size < 4) return fail("the CAMG chunk is too short");
+        const uint32_t mode = be32(camg.data);
+        if (mode & (kCamgHam | kCamgEhb)) return fail("CAMG: a HAM or Extra-HalfBrite picture (only Dynamic HiRes and hires multicolor pictures can be shown)");
+        if (!(mode & kCamgHires)) return fail("CAMG: not a HiRes picture (only Dynamic HiRes and hires multicolor pictures can be shown)");
+        lace = (mode & kCamgLace) != 0;
+    }
+    if (planes != static_cast<unsigned>(kPlanes)) return fail("BMHD: the picture has " + std::to_string(planes) + " bitplanes, not 4");
+    if (masking != 0) return fail("BMHD: masking is not supported");
+    if (compression > 1) return fail("BMHD: unknown compression " + std::to_string(compression));
+    if (width < 1 || height < 1 || width > limits::kMaxDimension || height > limits::kMaxDimension)
+        return fail("image size " + std::to_string(width) + "x" + std::to_string(height) + " is not supported");
+    if (cmap.size < 16 * 3) return fail("CMAP: " + std::to_string(cmap.size / 3) + " colours, a picture of 4 bitplanes needs 16");
+
+    // ---- palettes: CMAP is what line 0 starts with, PCHG changes it from line to line
+    std::array<AmigaColor, 16> current{};
+    for (size_t r = 0; r < 16; ++r)
+        current[r] = AmigaColor{static_cast<uint8_t>(cmap.data[r * 3] >> 4), static_cast<uint8_t>(cmap.data[r * 3 + 1] >> 4),
+                                static_cast<uint8_t>(cmap.data[r * 3 + 2] >> 4)};
+    struct Change { int reg; unsigned word; };
+    std::vector<std::vector<Change>> changes(static_cast<size_t>(height));
+    if (pchg.present) {
+        Cursor c(pchg.data, pchg.size);
+        const unsigned comp = c.u16(), flags = c.u16();
+        const int start = static_cast<int16_t>(c.u16());
+        const int line_count = static_cast<int>(c.u16());
+        c.u16(); c.u16(); c.u16(); c.u16();  // ChangedLines, MinReg, MaxReg, MaxChanges: only needed to skip over them
+        c.u32();                              // TotalChanges
+        if (!c.ok) return fail("PCHG: the chunk is too short");
+        if (comp == 1) return fail("PCHG: Huffman-compressed changes are not supported yet");
+        if (comp != 0) return fail("PCHG: unknown compression " + std::to_string(comp));
+        if (flags & 2u) return fail("PCHG: 32-bit changes (BigLineChanges) are not supported yet");
+        if (flags != 1u) return fail("PCHG: unknown flags " + std::to_string(flags) + " (only the 12-bit form is supported)");
+        const size_t mask_pos = c.pos;
+        const size_t mask_bytes = static_cast<size_t>((line_count + 31) / 32) * 4;
+        if (!c.has(mask_bytes)) return fail("PCHG: the line mask runs over the end of the chunk");
+        c.pos += mask_bytes;
+        for (int i = 0; i < line_count; ++i) {
+            if (!(be32(pchg.data + mask_pos + static_cast<size_t>(i / 32) * 4) & (0x80000000u >> (i % 32)))) continue;
+            const int line = start + i;
+            if (!c.has(2)) return fail("PCHG: the data of line " + std::to_string(line) + " runs over the end of the chunk");
+            const unsigned n16 = pchg.data[c.pos], n32 = pchg.data[c.pos + 1];
+            c.pos += 2;
+            if (line < 0 || line >= height) return fail("PCHG: a change for line " + std::to_string(line) + ", outside the picture");
+            if (n32 != 0) return fail("PCHG, line " + std::to_string(line) + ": changes of registers 16 to 31 (a picture of 4 bitplanes has none)");
+            for (unsigned k = 0; k < n16; ++k) {
+                const unsigned w = c.u16();
+                if (!c.ok) return fail("PCHG: the data of line " + std::to_string(line) + " runs over the end of the chunk");
+                changes[static_cast<size_t>(line)].push_back({static_cast<int>(w >> 12), w & 0x0FFFu});
+            }
+        }
+        if (!c.done()) return fail("PCHG: the chunk is longer than its changes");
+    }
+
+    HiresFrame f;
+    f.width = width;
+    f.height = height;
+    f.lace = lace;
+    f.common_background = false;
+    f.lines.resize(static_cast<size_t>(height));
+    for (int y = 0; y < height; ++y) {
+        for (const Change& ch : changes[static_cast<size_t>(y)]) current[static_cast<size_t>(ch.reg)] = color_of(ch.word);
+        HiresLine& line = f.lines[static_cast<size_t>(y)];
+        line.mode = HiresLineMode::Planes4;
+        for (size_t r = 0; r < 16; ++r) line.colors[r] = current[r];
+    }
+
+    // ---- BODY: the register of each pixel
+    const size_t row_bytes = static_cast<size_t>(iff::row_bytes_for(width));
+    std::vector<uint8_t> planar;
+    {
+        const std::string why = unpack_body(body, compression, row_bytes, static_cast<size_t>(height) * kPlanes, &planar);
+        if (!why.empty()) return fail(why);
+    }
+    f.pixels.assign(static_cast<size_t>(width) * static_cast<size_t>(height), 0);
+    for (int y = 0; y < height; ++y) {
+        const uint8_t* plane[kPlanes];
+        for (int p = 0; p < kPlanes; ++p) plane[p] = &planar[(static_cast<size_t>(y) * kPlanes + static_cast<size_t>(p)) * row_bytes];
+        uint8_t* row = &f.pixels[static_cast<size_t>(y) * static_cast<size_t>(width)];
+        for (int x = 0; x < width; ++x) {
+            int reg = 0;
+            for (int p = 0; p < kPlanes; ++p) reg |= (plane[p][x >> 3] >> (7 - (x & 7)) & 1) << p;
+            row[x] = static_cast<uint8_t>(reg);
+        }
+    }
+
+    const std::vector<std::string> problems = hires_frame_problems(f);
+    if (!problems.empty()) return fail("the hardware could not show this picture: " + problems[0]);
+    *out = std::move(f);
+    return true;
+}
+
+bool read_hires_pchg_ilbm(const std::string& path, HiresFrame* out, std::string* error_out) {
+    std::vector<uint8_t> bytes;
+    if (!read_all_bytes(path, &bytes, error_out)) return false;
+    return parse_hires_pchg_ilbm(bytes.data(), bytes.size(), out, error_out);
+}
+
+namespace {
+
+// Is there a chunk with this ID in the top level of a FORM? (A damaged file just says no; the readers find the fault.)
+bool has_chunk(const uint8_t* data, size_t size, const char* id4) {
+    if (!data || size < 12 || std::memcmp(data, "FORM", 4) != 0) return false;
+    const uint32_t form_size = be32(data + 4);
+    if (form_size < 4 || form_size > size - 8) return false;
+    size_t pos = 12;
+    const size_t end = 8 + static_cast<size_t>(form_size);
+    while (end - pos >= 8) {
+        const uint32_t csize = be32(data + pos + 4);
+        if (csize > end - pos - 8) return false;
+        if (std::memcmp(data + pos, id4, 4) == 0) return true;
+        pos += 8 + static_cast<size_t>(csize) + (csize & 1u);
+        if (pos > end) return false;
+    }
+    return false;
+}
+
+}  // namespace
+
+bool parse_hires_file(const uint8_t* data, size_t size, HiresFrame* out, HiresFileKind* kind_out, std::string* error_out) {
+    const bool multicolor = has_chunk(data, size, "HMCH");
+    const bool ok = multicolor ? parse_hires_ilbm(data, size, out, error_out) : parse_hires_pchg_ilbm(data, size, out, error_out);
+    if (ok && kind_out) *kind_out = multicolor ? HiresFileKind::Multicolor : HiresFileKind::DynamicHires;
+    return ok;
+}
+
+bool read_hires_file(const std::string& path, HiresFrame* out, HiresFileKind* kind_out, std::string* error_out) {
+    std::vector<uint8_t> bytes;
+    if (!read_all_bytes(path, &bytes, error_out)) return false;
+    return parse_hires_file(bytes.data(), bytes.size(), out, kind_out, error_out);
 }
 
 }  // namespace aic

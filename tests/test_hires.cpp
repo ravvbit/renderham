@@ -1623,6 +1623,224 @@ void test_hires_ilbm() {
 
 // ---- the structure map (ham_maps.hpp) ----
 
+// ---- reading a Dynamic HiRes file (PCHG): read_hires_pchg_ilbm(), read_hires_file() ----
+
+bool parse_pchg_ok(const std::vector<uint8_t>& bytes, HiresFrame* out = nullptr, std::string* err = nullptr) {
+    HiresFrame tmp;
+    return parse_hires_pchg_ilbm(bytes.data(), bytes.size(), out ? out : &tmp, err);
+}
+
+std::vector<uint8_t> read_bytes(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+void put_be16(std::vector<uint8_t>& b, size_t pos, unsigned v) {
+    b[pos] = static_cast<uint8_t>(v >> 8);
+    b[pos + 1] = static_cast<uint8_t>(v);
+}
+
+void test_pchg_reader() {
+    std::printf("reading a Dynamic HiRes (PCHG) file\n");
+    const std::string dir = RENDERHAM_TMPDIR;
+
+    // what the writer makes comes back, and the independent parser of this test sees the same picture in the file
+    struct Sample { std::string name; HiresFrame frame; };
+    std::vector<Sample> samples;
+    samples.push_back({"banded, 96 lines", encode(banded_picture(640, 96), "floyd-steinberg", nullptr, false)});
+    samples.push_back({"cells, optimised", encode_optimized(cells_picture(640, 64), 2, false, false, false, false)});
+    {
+        HiresFrame lace = encode(banded_picture(640, 64), "floyd-steinberg", nullptr, false);
+        lace.lace = true;
+        samples.push_back({"interlaced", lace});
+    }
+    {
+        HiresFrame flat = encode(flat_picture(640, 16, RGBf{0.2f, 0.6f, 0.4f}), "floyd-steinberg", nullptr, false);
+        for (auto& line : flat.lines) line = flat.lines[0];  // no palette change at all: no PCHG chunk
+        samples.push_back({"flat, no PCHG chunk", flat});
+    }
+    for (const Sample& smp : samples) {
+        for (const bool compress : {true, false}) {
+            const std::string what = smp.name + (compress ? ", ByteRun1" : ", uncompressed");
+            const std::string path = dir + "/pchg_reader.iff";
+            IlbmWriteOptions wo;
+            wo.compress = compress;
+            wo.lace = smp.frame.lace;
+            std::string err;
+            check(write_hires_pchg_ilbm(smp.frame, path, wo, &err), what + ": the file is written " + err);
+            HiresFrame back;
+            check(read_hires_pchg_ilbm(path, &back, &err), what + ": it reads back: " + err);
+            check(frame_difference(smp.frame, back).empty(), what + ": the same frame comes back (" + frame_difference(smp.frame, back) + ")");
+            check(hires_frame_problems(back).empty() && back.sprite_band_lines == 0 && back.sprite_pixels.empty(), what + ": a frame the hardware can show, without sprites");
+            check(same_picture(parse_ilbm(path), back), what + ": the parser written from the specification sees the same picture");
+            HiresFrame any;
+            HiresFileKind kind = HiresFileKind::Multicolor;
+            check(read_hires_file(path, &any, &kind, &err) && kind == HiresFileKind::DynamicHires && frame_difference(smp.frame, any).empty(),
+                  what + ": read_hires_file() finds out that it is Dynamic HiRes");
+        }
+    }
+
+    // hires multicolor and Dynamic HiRes are told apart by the HMCH chunk
+    {
+        const HiresFrame mc = encode_optimized(banded_picture(640, 32), 0, true, false);
+        const std::vector<uint8_t> file = build_file(mc, true);
+        std::string err;
+        check(!parse_pchg_ok(file, nullptr, &err) && err.find("multicolor") != std::string::npos, "a hires multicolor file is refused by the PCHG reader: " + err);
+        HiresFrame back;
+        HiresFileKind kind = HiresFileKind::DynamicHires;
+        check(parse_hires_file(file.data(), file.size(), &back, &kind, &err) && kind == HiresFileKind::Multicolor && frame_difference(mc, back).empty(),
+              "read_hires_file() reads it as hires multicolor " + err);
+        const HiresFrame& dyn = samples[0].frame;
+        std::vector<uint8_t> dfile;
+        {
+            const std::string path = dir + "/pchg_for_multicolor_reader.iff";
+            write_hires_pchg_ilbm(dyn, path);
+            dfile = read_bytes(path);
+        }
+        check(!parse_ok(dfile, nullptr, &err) && !err.empty(), "the multicolor reader refuses a Dynamic HiRes file: " + err);
+        // a Dynamic HiRes frame in the multicolor format (build_hires_ilbm) is a multicolor file with a PCHG chunk, and is read as one
+        const std::vector<uint8_t> both = build_file(dyn, true);
+        check(parse_hires_file(both.data(), both.size(), &back, &kind, &err) && kind == HiresFileKind::Multicolor, "a Dynamic HiRes frame saved in the multicolor format is read as such");
+    }
+
+    // a file that another program could write: StartLine 0 with a change on line 0, the mask over two longs
+    {
+        HiresFrame f = samples[0].frame;
+        f.lines.resize(40);
+        f.height = 40;
+        f.pixels.resize(640u * 40u);
+        for (int y = 0; y < 40; ++y) f.lines[static_cast<size_t>(y)].colors = f.lines[0].colors;  // one palette; the file changes it by hand
+        const std::string path = dir + "/pchg_hand.iff";
+        write_hires_pchg_ilbm(f, path);
+        std::vector<RawChunk> chunks = split_chunks(read_bytes(path));
+        check(!find_chunk(chunks, "PCHG"), "(the frame without palette changes has no PCHG chunk)");
+        // line 0: register 3 = $123; line 33: register 5 = $FA0 and register 3 = $456
+        std::vector<uint8_t> pchg(20, 0);
+        put_be16(pchg, 0, 0);
+        put_be16(pchg, 2, 1);
+        put_be16(pchg, 4, 0);
+        put_be16(pchg, 6, 40);
+        pchg.resize(20 + 8, 0);
+        pchg[20] |= 0x80;        // line 0
+        pchg[20 + 4] |= 0x40;    // line 33 = bit 1 of the second long
+        auto add16 = [&](unsigned v) { pchg.push_back(static_cast<uint8_t>(v >> 8)); pchg.push_back(static_cast<uint8_t>(v)); };
+        pchg.push_back(1); pchg.push_back(0); add16(3u << 12 | 0x123);
+        pchg.push_back(2); pchg.push_back(0); add16(5u << 12 | 0xFA0); add16(3u << 12 | 0x456);
+        chunks.insert(chunks.begin() + 3, RawChunk{"PCHG", pchg});
+        chunks.insert(chunks.begin() + 1, RawChunk{"ANNO", {'h', 'i', '!'}});  // a chunk it does not know, of odd length
+        const std::vector<uint8_t> file = join_chunks(chunks);
+        HiresFrame back;
+        std::string err;
+        check(parse_pchg_ok(file, &back, &err), "a PCHG chunk that starts at line 0 is read: " + err);
+        const bool ok = back.height == 40 && back.lines[0].colors[3] == AmigaColor{1, 2, 3} && back.lines[32].colors[3] == AmigaColor{1, 2, 3} &&
+                        back.lines[33].colors[3] == AmigaColor{4, 5, 6} && back.lines[33].colors[5] == AmigaColor{15, 10, 0} &&
+                        back.lines[39].colors[5] == AmigaColor{15, 10, 0} && back.lines[32].colors[5] == f.lines[0].colors[5] &&
+                        back.lines[10].colors[7] == f.lines[0].colors[7];
+        check(ok, "a change applies from its own line on, and only to the registers it names");
+        check(!back.lace && !back.common_background, "no CAMG interlace bit: not interlaced");
+    }
+
+    // refusals, each with a message, and the frame is left alone
+    {
+        const HiresFrame& f = samples[0].frame;
+        const std::string path = dir + "/pchg_ref.iff";
+        IlbmWriteOptions wo;
+        wo.compress = false;
+        write_hires_pchg_ilbm(f, path, wo);
+        const std::vector<uint8_t> good = read_bytes(path);
+        const std::vector<RawChunk> chunks = split_chunks(good);
+        check(parse_pchg_ok(good), "(the reference file is read)");
+
+        auto refused = [&](const std::string& what, const std::vector<uint8_t>& bytes, const std::string& word) {
+            HiresFrame keep = samples[1].frame, probe = keep;
+            std::string err;
+            const bool ok = parse_hires_pchg_ilbm(bytes.data(), bytes.size(), &probe, &err);
+            check(!ok && err.find(word) != std::string::npos, what + ": refused, saying \"" + word + "\" (" + (ok ? "accepted" : err) + ")");
+            check(frame_difference(keep, probe).empty(), what + ": the frame is not touched");
+        };
+        auto patched = [&](const std::string& id, const std::function<void(std::vector<uint8_t>&)>& fn) {
+            std::vector<RawChunk> c = chunks;
+            fn(find_chunk(c, id)->data);
+            return join_chunks(c);
+        };
+
+        refused("PCHG with Huffman compression", patched("PCHG", [](std::vector<uint8_t>& d) { put_be16(d, 0, 1); }), "Huffman");
+        refused("PCHG with an unknown compression", patched("PCHG", [](std::vector<uint8_t>& d) { put_be16(d, 0, 7); }), "unknown compression");
+        refused("PCHG with 32-bit changes", patched("PCHG", [](std::vector<uint8_t>& d) { put_be16(d, 2, 2); }), "32-bit");
+        refused("PCHG with unknown flags", patched("PCHG", [](std::vector<uint8_t>& d) { put_be16(d, 2, 0); }), "unknown flags");
+        refused("PCHG that starts above the picture", patched("PCHG", [](std::vector<uint8_t>& d) { put_be16(d, 4, 0xFFFF); }), "outside the picture");
+        refused("PCHG that starts below the picture", patched("PCHG", [](std::vector<uint8_t>& d) { put_be16(d, 4, 90); }), "outside the picture");
+        refused("PCHG too short for its header", patched("PCHG", [](std::vector<uint8_t>& d) { d.resize(12); }), "too short");
+        refused("PCHG cut off in the middle of the line data", patched("PCHG", [](std::vector<uint8_t>& d) { d.resize(d.size() - 3); }), "over the end");
+        refused("PCHG with bytes after the changes", patched("PCHG", [](std::vector<uint8_t>& d) { d.push_back(0); d.push_back(0); }), "longer than its changes");
+        refused("PCHG that names more lines than it has mask for", patched("PCHG", [](std::vector<uint8_t>& d) { put_be16(d, 6, 65535); }), "line mask");
+        refused("PCHG that changes registers 16 to 31", patched("PCHG", [](std::vector<uint8_t>& d) {
+                    // the first changed line: ChangeCount32 = 1 (and the count of its words grows with it, so the size stays right)
+                    const size_t line_count = static_cast<size_t>(d[6]) << 8 | d[7];
+                    const size_t first = 20 + (line_count + 31) / 32 * 4;
+                    d[first + 1] = 1;
+                    d.push_back(0); d.push_back(0);
+                }), "registers 16 to 31");
+        refused("CAMG with HAM", patched("CAMG", [](std::vector<uint8_t>& d) { put_be16(d, 2, 0x8800); }), "HAM");
+        refused("CAMG without HIRES", patched("CAMG", [](std::vector<uint8_t>& d) { put_be16(d, 2, 0); }), "not a HiRes");
+        refused("5 bitplanes", patched("BMHD", [](std::vector<uint8_t>& d) { d[8] = 5; }), "bitplanes");
+        refused("a mask plane", patched("BMHD", [](std::vector<uint8_t>& d) { d[9] = 1; }), "masking");
+        refused("an unknown BODY compression", patched("BMHD", [](std::vector<uint8_t>& d) { d[10] = 2; }), "compression");
+        refused("width 0", patched("BMHD", [](std::vector<uint8_t>& d) { put_be16(d, 0, 0); }), "not supported");
+        refused("a CMAP of 8 colours", patched("CMAP", [](std::vector<uint8_t>& d) { d.resize(24); }), "CMAP");
+        refused("a BODY that is too short", patched("BODY", [](std::vector<uint8_t>& d) { d.resize(d.size() - 100); }), "BODY");
+        {
+            std::vector<RawChunk> c = chunks;
+            c.erase(c.begin() + 1);  // CMAP
+            refused("no CMAP", join_chunks(c), "CMAP");
+        }
+        {
+            std::vector<RawChunk> c = chunks;
+            c.push_back(c.back());
+            refused("two BODY chunks", join_chunks(c), "twice");
+        }
+        {
+            IlbmWriteOptions ro;
+            ro.compress = true;
+            write_hires_pchg_ilbm(f, path, ro);
+            std::vector<RawChunk> c = split_chunks(read_bytes(path));
+            std::vector<uint8_t>& b = find_chunk(c, "BODY")->data;
+            b.resize(b.size() / 2);
+            refused("a ByteRun1 BODY that ends early", join_chunks(c), "BODY");
+        }
+        refused("a file cut off in the middle", std::vector<uint8_t>(good.begin(), good.begin() + static_cast<std::ptrdiff_t>(good.size() / 2)), "cut off");
+        refused("something that is not IFF", std::vector<uint8_t>(64, 'x'), "not an IFF");
+        refused("an empty file", std::vector<uint8_t>(), "not an IFF");
+        {
+            std::vector<uint8_t> notilbm = good;
+            notilbm[8] = '8'; notilbm[9] = 'S'; notilbm[10] = 'V'; notilbm[11] = 'X';
+            refused("an IFF that is not an ILBM", notilbm, "not an IFF ILBM");
+        }
+        std::string err;
+        HiresFrame nothing;
+        check(!read_hires_pchg_ilbm(dir + "/there_is_no_such_file.iff", &nothing, &err) && !err.empty(), "a missing file is reported: " + err);
+        check(!read_hires_file(dir + "/there_is_no_such_file.iff", &nothing, nullptr, &err) && !err.empty(), "a missing file is reported by read_hires_file() too");
+        check(!parse_hires_pchg_ilbm(good.data(), good.size(), nullptr, &err), "no output frame is refused, not crashed on");
+
+        // a HAM6 file of this program is a picture the viewer cannot show: it says so
+        {
+            HAM6Frame ham;
+            ham.width = 32;
+            ham.height = 4;
+            ham.palette.colors.assign(16, AmigaColor{});
+            ham.pixel_codes.assign(32u * 4u, 0);
+            const std::string hp = dir + "/ham_for_pchg_reader.iff";
+            std::string werr;
+            if (write_ham6_ilbm(ham, hp, {}, &werr)) {
+                const std::vector<uint8_t> hb = read_bytes(hp);
+                refused("a HAM6 picture", hb, "HAM");
+            } else {
+                check(false, "(a HAM6 file for the refusal test) " + werr);
+            }
+        }
+    }
+}
+
 void test_hires_map() {
     std::printf("structure map\n");
     // 16 lines of 16 pixels, all of colour 1 (a mid grey), only the palettes differ from line to line:
@@ -1989,6 +2207,7 @@ int main() {
     test_sprite_encoder();
     test_optimizer();
     test_hires_ilbm();
+    test_pchg_reader();
     test_hires_map();
     test_flat_and_cancel();
     test_pipeline();
