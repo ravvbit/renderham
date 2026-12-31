@@ -1621,6 +1621,87 @@ void test_hires_ilbm() {
     }
 }
 
+// ---- the structure map (ham_maps.hpp) ----
+
+void test_hires_map() {
+    std::printf("structure map\n");
+    // 16 lines of 16 pixels, all of colour 1 (a mid grey), only the palettes differ from line to line:
+    //   0 the first palette          1 the same palette (no change)          2 registers 2..4 change (3)
+    //   3 registers 8..15 change (8) 4 a line of 3 bitplanes                 5 registers 0..7 as in line 4 and
+    //   registers 8..15 as in line 3 (what a line of 3 bitplanes leaves alone: no change); 6.. as line 5.
+    // Two bands of 8 lines for the sprite pixel in line 2.
+    constexpr int kH = 16;
+    HiresFrame f;
+    f.width = 16;
+    f.height = kH;
+    f.common_background = false;
+    f.lines.resize(kH);
+    f.pixels.assign(16 * kH, 1);
+    auto base = [](int i) { return AmigaColor{static_cast<uint8_t>(i), static_cast<uint8_t>(15 - i), 8}; };
+    for (int y = 0; y < kH; ++y)
+        for (int i = 0; i < 16; ++i) f.lines[static_cast<size_t>(y)].colors[static_cast<size_t>(i)] = base(i);
+    for (int y = 0; y < kH; ++y) f.lines[static_cast<size_t>(y)].colors[1] = AmigaColor{8, 8, 8};
+    for (int i = 2; i <= 4; ++i)
+        for (int y = 2; y < kH; ++y) f.lines[static_cast<size_t>(y)].colors[static_cast<size_t>(i)] = AmigaColor{15, 0, static_cast<uint8_t>(i)};
+    for (int i = 8; i < 16; ++i)
+        for (int y = 3; y < kH; ++y) f.lines[static_cast<size_t>(y)].colors[static_cast<size_t>(i)] = AmigaColor{static_cast<uint8_t>(15 - i), 3, 3};
+    f.lines[4].mode = HiresLineMode::Planes3;  // colors[8..] of a 3-bitplane line are not registers
+    f.lines[4].slot_offset = 2;
+    f.sprite_band_lines = sprite_band_lines(false);
+    f.sprite_bands.resize(kH / f.sprite_band_lines);
+    for (SpriteBand& band : f.sprite_bands) band.colors[5] = AmigaColor{15, 8, 0};
+    f.sprite_pixels.assign(16 * kH, 0);
+    f.sprite_pixels[static_cast<size_t>(2) * 16 + 3] = 5;
+
+    const Image map = make_hires_map(f);
+    const Image decoded = decode_hires(f);
+    check(map.width() == 16 && map.height() == kH, "the map has the size of the frame");
+    check(make_hires_map(HiresFrame{}).empty(), "an empty frame gives an empty map");
+    HiresFrame wrong = f;
+    wrong.lines.pop_back();
+    check(make_hires_map(wrong).empty(), "so does a frame whose lines do not match its height");
+
+    auto grey = [&](int y) {
+        const RGBf c = map.at(8, y);
+        return std::fabs(c.r - c.g) < 0.01f && std::fabs(c.g - c.b) < 0.01f;
+    };
+    check(grey(0) && grey(1) && grey(5), "lines without a change are grey (first line, same palette, registers 8..15 carried over a 3-bitplane line)");
+    check(map.at(8, 1).r < decoded.at(8, 1).r && map.at(8, 1).r > 0.f, "and the picture is dimmed, not hidden");
+    const RGBf g2 = map.at(8, 2), r3 = map.at(8, 3), b4 = map.at(8, 4);
+    check(g2.g > g2.r + 0.2f && g2.g > g2.b + 0.2f, "3 changes: green");
+    check(r3.r > r3.g + 0.2f && r3.r > r3.b + 0.2f, "8 changes (more than the 7 that PCHG advises): red");
+    check(b4.b > b4.r + 0.2f && b4.b > b4.g + 0.2f, "a line of 3 bitplanes: blue");
+    const RGBf sp = map.at(3, 2), next = map.at(4, 2);
+    check(sp.r > sp.g + 0.1f && sp.g > sp.b + 0.2f, "a sprite pixel: orange");
+    check(next.g > next.r + 0.2f, "its neighbour keeps the colour of the line (green)");
+    HiresFrame seven = f;  // 7 changes: still green
+    seven.lines[3].colors[15] = seven.lines[2].colors[15];
+    const RGBf g7 = make_hires_map(seven).at(8, 3);
+    check(g7.g > g7.r + 0.2f, "7 changes: still green");
+
+    // real frames, both modes: the size of the picture, deterministic, and not the plain picture
+    const Image src = banded_picture(640, 64);
+    ConversionPipeline pipeline;
+    for (const DisplayMode m : {DisplayMode::DynamicHires, DisplayMode::HiresMulticolor}) {
+        ConversionOptions o;
+        o.display_mode = m;
+        o.target_width = 640;
+        o.target_height = 64;
+        o.fit_mode = FitMode::Stretch;
+        o.hires_optimize_passes = 0;
+        const PreviewResult pv = pipeline.preview_source(src, o);
+        const Image a = make_hires_map(pv.hires_frame), b = make_hires_map(pv.hires_frame);
+        bool same = a.width() == 640 && a.height() == 64 && b.width() == 640;
+        bool differs = false;
+        for (int y = 0; same && y < 64; ++y)
+            for (int x = 0; x < 640; ++x) {
+                if (a.at(x, y).r != b.at(x, y).r || a.at(x, y).g != b.at(x, y).g || a.at(x, y).b != b.at(x, y).b) same = false;
+                if (a.at(x, y).r != pv.decoded.at(x, y).r) differs = true;
+            }
+        check(pv.success && same && differs, std::string("the map of a converted picture (") + (m == DisplayMode::DynamicHires ? "Dynamic HiRes" : "hires multicolor") + ") has its size and is repeatable");
+    }
+}
+
 void test_flat_and_cancel() {
     std::printf("flat picture, ditherers, cancel\n");
     const RGBf c{0.8f, 0.3f, 0.5f};
@@ -1908,6 +1989,7 @@ int main() {
     test_sprite_encoder();
     test_optimizer();
     test_hires_ilbm();
+    test_hires_map();
     test_flat_and_cancel();
     test_pipeline();
     test_cli();
