@@ -68,6 +68,16 @@ struct ConversionOptions {
     float hires_blur_sigma = 0.5f;
     float hires_detail = 2.0f;
 
+    // EXPERIMENTAL, DisplayMode::HAM6 only: the direct binary search of aic/ham6_optimizer.hpp after the encoder,
+    // 0 passes = off (the default: the frame is as the encoder made it). The blur is given like hires_blur_sigma,
+    // in pixels of a hires picture (so the same number means the same blur on the screen); a HAM6 pixel is
+    // twice as wide, which the pipeline takes into account. ham6_detail as hires_detail.
+    int ham6_optimize_passes = 0;
+    float ham6_blur_sigma = 0.5f;
+    float ham6_detail = 2.0f;
+    int ham6_repair_candidates = 6;
+    bool ham6_refine_palette = false;
+
     // Applied first, before any scaling, if set.
     std::optional<CropSpec> crop;
 

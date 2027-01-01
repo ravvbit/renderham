@@ -16,6 +16,7 @@
 #include "aic/hires_ilbm.hpp"
 #include "aic/hires_look.hpp"
 #include "aic/hires_optimizer.hpp"
+#include "aic/ham6_optimizer.hpp"
 #include "aic/ilbm_writer.hpp"
 #include "aic/image.hpp"
 #include "aic/importance.hpp"

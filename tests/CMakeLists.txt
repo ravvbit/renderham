@@ -128,3 +128,10 @@ target_compile_definitions(test_ham6_unchanged PRIVATE
     RENDERHAM_TESTDATA="${CMAKE_SOURCE_DIR}/testdata"
     RENDERHAM_TMPDIR="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME ham6_unchanged COMMAND test_ham6_unchanged)
+
+# PROTOTYPE: the HAM6 optimiser (experiment/ham6-optimizer)
+add_executable(test_ham6_optimizer test_ham6_optimizer.cpp)
+aic_link_whole_archive(test_ham6_optimizer renderhamlib)
+target_compile_features(test_ham6_optimizer PRIVATE cxx_std_17)
+target_compile_definitions(test_ham6_optimizer PRIVATE RENDERHAM_TESTDATA="${CMAKE_SOURCE_DIR}/testdata")
+add_test(NAME ham6_optimizer COMMAND test_ham6_optimizer)

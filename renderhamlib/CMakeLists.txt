@@ -16,6 +16,7 @@ add_library(renderhamlib STATIC
     src/hires_ilbm.cpp
     src/hires_encoder.cpp
     src/hires_optimizer.cpp
+    src/ham6_optimizer.cpp
     src/quality_metrics.cpp
     src/quality_profile.cpp
     src/iff_common.cpp

@@ -418,6 +418,16 @@ int main(int argc, char** argv) {
         } else if (a == "--blur" && need_arg(i, argc, a.c_str())) {
             opts.hires_blur_sigma = parse_float("--blur", argv[++i], 0.0f, 5.0f);
             blur_given = true;
+        } else if (a == "--ham6-optimize" && need_arg(i, argc, a.c_str())) {
+            opts.ham6_optimize_passes = parse_int("--ham6-optimize", argv[++i], 0, 100);
+        } else if (a == "--ham6-blur" && need_arg(i, argc, a.c_str())) {
+            opts.ham6_blur_sigma = parse_float("--ham6-blur", argv[++i], 0.0f, 5.0f);
+        } else if (a == "--ham6-detail" && need_arg(i, argc, a.c_str())) {
+            opts.ham6_detail = parse_float("--ham6-detail", argv[++i], 0.0f, 100.0f);
+        } else if (a == "--ham6-palette" && need_arg(i, argc, a.c_str())) {
+            opts.ham6_refine_palette = parse_int("--ham6-palette", argv[++i], 0, 1) != 0;
+        } else if (a == "--ham6-repair" && need_arg(i, argc, a.c_str())) {
+            opts.ham6_repair_candidates = parse_int("--ham6-repair", argv[++i], 0, 16);
         } else if (a == "--detail" && need_arg(i, argc, a.c_str())) {
             opts.hires_detail = parse_float("--detail", argv[++i], 0.0f, 100.0f);
             detail_given = true;

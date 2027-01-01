@@ -3,11 +3,14 @@
 #include "aic/pipeline.hpp"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <cmath>
 #include <sstream>
 #include <string>
 
 #include "aic/ham_maps.hpp"
+#include "aic/ham6_optimizer.hpp"
 #include "aic/hires_encoder.hpp"
 #include "aic/hires_ilbm.hpp"
 #include "aic/ilbm_writer.hpp"
@@ -247,9 +250,37 @@ PreviewResult ConversionPipeline::preview_source(const Image& source, const Conv
         result.error_message = "cancelled";
         return result;
     }
+    result.lace = options.lace.has_value() ? *options.lace : (result.frame.height >= 400);
+    if (options.ham6_optimize_passes > 0) {
+        HAM6OptimizerOptions oo;
+        oo.passes = options.ham6_optimize_passes;
+        // A HAM6 pixel is two hires pixels wide; a raster line is as tall as a hires pixel when interlaced,
+        // twice as tall without interlace.
+        oo.sigma_x = options.ham6_blur_sigma * 0.5f;
+        oo.sigma_y = result.lace ? options.ham6_blur_sigma : options.ham6_blur_sigma * 0.5f;
+        oo.detail = options.ham6_detail;
+        oo.repair_candidates = options.ham6_repair_candidates;
+        oo.line_start_modify = options.line_start_modify;
+        oo.refine_palette = options.ham6_refine_palette;
+        for (size_t i = 0; i < 16; ++i) oo.frozen_colors[i] = options.locked_palette.has_value() || options.fixed_colors[i].has_value();
+        oo.weights.chroma = options.chroma_weight;
+        oo.progress = options.progress;
+        std::vector<OKLab> targets(static_cast<size_t>(canvas.width()) * canvas.height());
+        for (int y = 0; y < canvas.height(); ++y)
+            for (int x = 0; x < canvas.width(); ++x) targets[static_cast<size_t>(y) * canvas.width() + x] = srgb_to_oklab(canvas.at(x, y));
+        try {
+            const HAM6OptimizerResult r = optimize_ham6(result.frame, targets, importance->compute(canvas), oo);
+            if (std::getenv("RENDERHAM_DEBUG_OPT"))
+                std::fprintf(stderr, "ham6 optimiser: J %.4f -> %.4f (%.2f%%), %ld code changes, %d palette changes\n", r.before, r.after,
+                             100.0 * (r.after - r.before) / r.before, r.moves, r.palette_changes);
+        } catch (const OperationCancelled&) {
+            result.cancelled = true;
+            result.error_message = "cancelled";
+            return result;
+        }
+    }
     result.decoded = decode_ham6(result.frame);
     if (options.keep_canvas) result.canvas = canvas;
-    result.lace = options.lace.has_value() ? *options.lace : (result.frame.height >= 400);
 
     finish_preview(canvas, options, &result);
     if (!options.ham_map_png_path.empty()) make_ham_map(result.frame).save_png(options.ham_map_png_path);
