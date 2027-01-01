@@ -218,7 +218,7 @@ render pan frames with `--crop` from a script).
   files; a saved name without an extension gets the one of the selected file type.
 * Conversions run in the background with a progress display; `Esc` cancels.
 * **Dark mode:** the window follows the system's light or dark setting on macOS, on Windows (10 and
-  newer; the Windows package is built with wxWidgets 3.3, which has the dark mode wxWidgets 3.2 lacks)
+  newer; the Windows package is built with wxWidgets 3.4, which has the dark mode wxWidgets 3.2 lacks)
   and on Linux (with a dark GTK theme). The picture areas turn dark gray with it, and the symbols on the
   buttons are drawn again when the setting changes while the program runs.
 * Settings can be saved as your defaults. The interface is in English by default; a German
@@ -631,7 +631,7 @@ manifest for the modern look and per-monitor DPI) and an application bundle (`re
 #### Building the packages yourself
 
 * **Windows:** install [MSYS2](https://www.msys2.org), open its *UCRT64* shell and run
-  `pacman -S zip mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,gettext-tools,wxwidgets3.3-msw}`, then
+  `pacman -S zip mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,gettext-tools,wxwidgets3.4-msw}`, then
   `cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build` and
   `./scripts/package_windows.sh build dist`. The script copies the programs, the translation, the
   license of renderHAM and every DLL they need (found by reading the import tables) into
