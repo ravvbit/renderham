@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
+# Copyright (c) 2026-2027 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
 #
 # scripts/build_deb.sh
 #
@@ -217,7 +217,7 @@ mkdir -p "$DOC_DIR"
     [ -n "$HOMEPAGE" ] && echo "Source: $HOMEPAGE"
     echo ""
     echo "Files: *"
-    echo "Copyright: 2026 rawbit (@ravvbit)"
+    echo "Copyright: 2026-2027 rawbit (@ravvbit)"
     echo "License: Expat"
     echo "Comment: AI-generated software, written by Claude (Anthropic) under human direction."
     if [ -n "$WX_LICENCE_DIR" ]; then

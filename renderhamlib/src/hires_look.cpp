@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
+// Copyright (c) 2027 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
 #include "aic/hires_look.hpp"
 
 #include <cmath>

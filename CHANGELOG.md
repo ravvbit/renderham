@@ -1,6 +1,6 @@
 <!--
 SPDX-License-Identifier: MIT
-Copyright (c) 2026 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
+Copyright (c) 2026-2027 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
 -->
 
 # Changelog
@@ -110,6 +110,12 @@ Everything in detail:
   and macOS READMEs) and the About dialog mention them. **The window screenshots of the README and the AppStream
   metadata are still those of 0.2.0** and do not show the mode choice, the look slider or the structure map; the
   README says so. The status lines of the hires documents say "experimental" instead of naming a branch.
+
+### Changed
+
+- The copyright notice names the years **2026-2027** (`LICENSE`, `renderHAM --version`, the About dialog, the file
+  properties of the Windows programs, the Debian package's copyright file, and the headers of the files that changed
+  in 2027).
 
 ### Fixed
 
