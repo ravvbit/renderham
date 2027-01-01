@@ -2,6 +2,8 @@
 // Copyright (c) 2026 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
 #include "AboutDialog.hpp"
 
+#include <wx/hyperlink.h>
+
 #include "aic/version.hpp"
 
 AboutDialog::AboutDialog(wxWindow* parent)
@@ -21,7 +23,8 @@ AboutDialog::AboutDialog(wxWindow* parent)
                                 _("Converts photos and other images into Amiga HAM6\n"
                                   "IFF/ILBM files - with palette control, dithering,\n"
                                   "cropping, and a Ken Burns-style animation preview\n"
-                                  "and export.")),
+                                  "and export. Also two experimental HiRes modes:\n"
+                                  "Dynamic HiRes and hires multicolor.")),
               0, wxALIGN_CENTER_HORIZONTAL | wxLEFT | wxRIGHT | wxBOTTOM, 12);
 
     // The origin of the code is stated plainly, not tucked away in a credits line.
@@ -32,6 +35,17 @@ AboutDialog::AboutDialog(wxWindow* parent)
     ai_font.SetWeight(wxFONTWEIGHT_BOLD);
     ai_note->SetFont(ai_font);
     root->Add(ai_note, 0, wxALIGN_CENTER_HORIZONTAL | wxLEFT | wxRIGHT | wxBOTTOM, 12);
+
+    // The reference of the hires multicolor mode is named with its author and a link, as the README does. The link
+    // says what it is instead of showing the address: underlined, the underscores of "Amiga_OCS_tests" read as
+    // double ones (the address is the tooltip).
+    root->Add(new wxStaticText(this, wxID_ANY,
+                                _("Hires multicolor mode after the idea of Amiga_OCS_tests\n"
+                                  "by natas (MacGyver4B):")),
+              0, wxALIGN_CENTER_HORIZONTAL | wxLEFT | wxRIGHT, 12);
+    root->Add(new wxHyperlinkCtrl(this, wxID_ANY, _("Project page on GitHub"),
+                                   "https://github.com/MacGyver4B/Amiga_OCS_tests"),
+              0, wxALIGN_CENTER_HORIZONTAL | wxLEFT | wxRIGHT | wxBOTTOM, 12);
 
     root->Add(new wxStaticText(this, wxID_ANY,
                                 wxString(RENDERHAM_COPYRIGHT) + "\n" + _("Released under the MIT License.")),

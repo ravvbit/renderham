@@ -728,6 +728,23 @@ This project was built by an AI model working with a human:
   applies to every right that exists in this work; the copyright notice names the human who
   directed it. This is not legal advice.
 
+## Credits
+
+* **Hires multicolor** (experimental): the idea of showing more than 16 colours per line in HiRes on an OCS Amiga
+  without HAM – a colour table per line, colour registers reloaded by the copper in the middle of a line, four
+  attached sprites –, the hardware figures (colour clocks, slot positions, sprite bands) and the idea of the
+  optimiser (a direct binary search, one pixel at a time) come from
+  **[Amiga_OCS_tests](https://github.com/MacGyver4B/Amiga_OCS_tests)** by **natas**
+  ([MacGyver4B](https://github.com/MacGyver4B)), MIT License, Copyright (c) 2026 natas. Its source and result
+  pictures were also the reference that the "look" settings of renderHAM's optimiser were measured against (see
+  [`docs/hires-multicolor.md`](docs/hires-multicolor.md)). renderHAM contains none of its code or pictures; the
+  encoder and the optimiser are written anew. The GUI's About dialog names the project, too. Many thanks to natas for
+  publishing it.
+* **Dynamic HiRes** files use the PCHG chunk as described by Sebastiano Vigna in his specification (`PCHG.guide`);
+  only the file format is implemented.
+* The libraries that are part of the repository (stb) are listed in
+  [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), with the details of all of the above.
+
 ## License
 
 renderHAM is released under the **[MIT License](LICENSE)** – use it, change it, ship it,

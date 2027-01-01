@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: renderHAM 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2027-01-01 14:38+0100\n"
+"POT-Creation-Date: 2027-01-01 19:20+0100\n"
 "PO-Revision-Date: 2026-08-02 06:23+0000\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -17,32 +17,34 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: AboutDialog.cpp:8 MainFrame.cpp:389
+#: AboutDialog.cpp:10 MainFrame.cpp:389
 msgid "About"
 msgstr "Über"
 
-#: AboutDialog.cpp:11
+#: AboutDialog.cpp:13
 msgid "renderHAMgui"
 msgstr "renderHAMgui"
 
-#: AboutDialog.cpp:17
+#: AboutDialog.cpp:19
 #, c-format
 msgid "Version %s"
 msgstr "Version %s"
 
-#: AboutDialog.cpp:21
+#: AboutDialog.cpp:23
 msgid ""
 "Converts photos and other images into Amiga HAM6\n"
 "IFF/ILBM files - with palette control, dithering,\n"
 "cropping, and a Ken Burns-style animation preview\n"
-"and export."
+"and export. Also two experimental HiRes modes:\n"
+"Dynamic HiRes and hires multicolor."
 msgstr ""
 "Konvertiert Fotos und andere Bilder in Amiga-HAM6-\n"
 "IFF/ILBM-Dateien – mit Palettenkontrolle, Dithering,\n"
 "Zuschnitt sowie einer Ken-Burns-artigen Animations-\n"
-"vorschau und -export."
+"vorschau und -export. Dazu zwei experimentelle HiRes-Modi:\n"
+"Dynamic HiRes und Hires multicolor."
 
-#: AboutDialog.cpp:29
+#: AboutDialog.cpp:32
 msgid ""
 "AI-generated software: the code was written by Claude (Anthropic)\n"
 "under the direction of rawbit (@ravvbit)."
@@ -50,64 +52,76 @@ msgstr ""
 "KI-generierte Software: Der Code wurde von Claude (Anthropic)\n"
 "unter der Leitung von rawbit (@ravvbit) geschrieben."
 
-#: AboutDialog.cpp:37
+#: AboutDialog.cpp:43
+msgid ""
+"Hires multicolor mode after the idea of Amiga_OCS_tests\n"
+"by natas (MacGyver4B):"
+msgstr ""
+"Hires-multicolor-Modus nach der Idee von Amiga_OCS_tests\n"
+"von natas (MacGyver4B):"
+
+#: AboutDialog.cpp:46
+msgid "Project page on GitHub"
+msgstr "Projektseite auf GitHub"
+
+#: AboutDialog.cpp:51
 msgid "Released under the MIT License."
 msgstr "Veröffentlicht unter der MIT-Lizenz."
 
-#: AboutDialog.cpp:40
+#: AboutDialog.cpp:54
 msgid "Keyboard shortcuts"
 msgstr "Tastenkürzel"
 
-#: AboutDialog.cpp:47
+#: AboutDialog.cpp:61
 msgid "Open an image"
 msgstr "Ein Bild öffnen"
 
-#: AboutDialog.cpp:48
+#: AboutDialog.cpp:62
 msgid "Save to the target directory"
 msgstr "Im Zielverzeichnis speichern"
 
-#: AboutDialog.cpp:49
+#: AboutDialog.cpp:63
 msgid "Save with a file picker"
 msgstr "Mit Dateiauswahl speichern"
 
-#: AboutDialog.cpp:50
+#: AboutDialog.cpp:64
 msgid "Convert / play preview"
 msgstr "Konvertieren / Vorschau abspielen"
 
-#: AboutDialog.cpp:51
+#: AboutDialog.cpp:65
 msgid "Cycle preview view (preview / HAM map / error map / original)"
 msgstr ""
 "Vorschau-Ansicht wechseln (Vorschau / HAM-Karte / Fehlerkarte / Original)"
 
-#: AboutDialog.cpp:52
+#: AboutDialog.cpp:66
 msgid "Switch between the original (before HAM) and the previous view"
 msgstr "Zwischen Original (vor HAM) und der vorherigen Ansicht umschalten"
 
-#: AboutDialog.cpp:53
+#: AboutDialog.cpp:67
 msgid "Cancel the running conversion or export"
 msgstr "Laufende Konvertierung oder laufenden Export abbrechen"
 
-#: AboutDialog.cpp:54
+#: AboutDialog.cpp:68
 msgid "Rotate the source image left / right"
 msgstr "Quellbild nach links / rechts drehen"
 
-#: AboutDialog.cpp:55
+#: AboutDialog.cpp:69
 msgid "Mirror the source image horizontally / vertically"
 msgstr "Quellbild horizontal / vertikal spiegeln"
 
-#: AboutDialog.cpp:56
+#: AboutDialog.cpp:70
 msgid "Add keyframe"
 msgstr "Keyframe hinzufügen"
 
-#: AboutDialog.cpp:57 MainFrame.cpp:1288
+#: AboutDialog.cpp:71 MainFrame.cpp:1288
 msgid "Quit"
 msgstr "Beenden"
 
-#: AboutDialog.cpp:58
+#: AboutDialog.cpp:72
 msgid "Zoom preview in/out"
 msgstr "Vorschau vergrößern/verkleinern"
 
-#: AboutDialog.cpp:59
+#: AboutDialog.cpp:73
 msgid "Zoom preview to fit / 100%"
 msgstr "Vorschau einpassen / 100%"
 
