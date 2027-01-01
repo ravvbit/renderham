@@ -55,7 +55,8 @@ What the numbers say:
 
 * Against the HAM6 default (FS, no lookahead), two of the 15 optimiser settings (blur 2.0 and 3.0 with detail 0.6)
   are better on all three figures on all three pictures; the others trade one figure against another, like the
-  strength slider does. The gain of the optimiser over the default is about the gain of lookahead 3.
+  strength slider does (blur 1.5, detail 0.6: mean error 0.02015, blurred 0.00160; FS 100 %: 0.02121 and 0.00155;
+  lookahead 3 improves on the default as well: 0.02027 and 0.00143).
 * Against **FS with lookahead 3** it is on the same curve: none of the 15 optimiser settings beats any of the five
   FS + lookahead 3 settings on all three figures (on all three pictures), and one (blur 1.0, detail 0.2) is beaten
   by FS 75 % + lookahead 3 on all three. At the sharp end its mean error is within 1 % of "no dither + lookahead 3"
