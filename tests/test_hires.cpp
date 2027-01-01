@@ -32,6 +32,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <system_error>
 #include <fstream>
 #include <functional>
 #include <cstring>
@@ -251,6 +252,12 @@ uint32_t be32(const std::vector<uint8_t>& b, size_t o) {
 }
 uint16_t be16(const std::vector<uint8_t>& b, size_t o) { return static_cast<uint16_t>(b[o] << 8 | b[o + 1]); }
 
+// Removes a file; never throws (on Windows, remove() of a file that is still open is an error, which must not end the test).
+void remove_file(const std::string& path) {
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
 struct ParsedIlbm {
     bool ok = false;
     std::string why;
@@ -461,7 +468,7 @@ void test_pchg_file() {
     // refusals leave no file
     {
         const std::string path = dir + "/pchg_bad.iff";
-        std::filesystem::remove(path);
+        remove_file(path);
         HiresFrame bad = f;
         bad.lines[3].mode = HiresLineMode::Planes3;
         std::string err;
@@ -653,7 +660,7 @@ void test_planes3_encoder() {
 
     // such a frame cannot be saved as PCHG
     const std::string path = std::string(RENDERHAM_TMPDIR) + "/planes3.iff";
-    std::filesystem::remove(path);
+    remove_file(path);
     std::string err;
     check(!write_hires_pchg_ilbm(f, path, {}, &err) && !std::filesystem::exists(path), "a frame with 3-bitplane lines is not written as PCHG");
 
@@ -803,7 +810,7 @@ void test_sprite_validator() {
 
     // not stored as PCHG
     const std::string path = std::string(RENDERHAM_TMPDIR) + "/sprites.iff";
-    std::filesystem::remove(path);
+    remove_file(path);
     std::string err;
     check(!write_hires_pchg_ilbm(sprite_frame(16, false), path, {}, &err) && !std::filesystem::exists(path) && err.find("sprites") != std::string::npos,
           "a frame with sprites is not written as PCHG");
@@ -1398,9 +1405,12 @@ void test_hires_ilbm() {
         wo.lace = f.lace;
         std::string err;
         const bool wrote = write_hires_pchg_ilbm(f, path, wo, &err);
-        std::ifstream in(path, std::ios::binary);
-        const std::vector<uint8_t> old((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        std::filesystem::remove(path);
+        std::vector<uint8_t> old;
+        {
+            std::ifstream in(path, std::ios::binary);  // closed before the file is removed: Windows cannot remove an open file
+            old.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        remove_file(path);
         check(wrote && !old.empty(), "the Dynamic HiRes file of write_hires_pchg_ilbm() for comparison" + err);
         std::vector<RawChunk> a = split_chunks(old), b = split_chunks(build_file(f, false));
         bool same = true;
@@ -1605,10 +1615,13 @@ void test_hires_ilbm() {
         check(write_hires_ilbm(samples[4].frame, path, {}, &err, &info) && std::filesystem::exists(path) && info.chunk_written, "write_hires_ilbm writes a file" + err);
         HiresFrame back;
         check(read_hires_ilbm(path, &back, &err) && frame_difference(samples[4].frame, back).empty(), "read_hires_ilbm reads it back" + err);
-        std::ifstream in(path, std::ios::binary);
-        const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        check(rd32(bytes, 4) + 8 == bytes.size() && std::memcmp(bytes.data(), "FORM", 4) == 0 && std::memcmp(&bytes[8], "ILBM", 4) == 0, "the FORM size is the size of the file");
-        std::filesystem::remove(path);
+        std::vector<uint8_t> bytes;
+        {
+            std::ifstream in(path, std::ios::binary);  // closed before the file is removed: Windows cannot remove an open file
+            bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        check(bytes.size() >= 12 && rd32(bytes, 4) + 8 == bytes.size() && std::memcmp(bytes.data(), "FORM", 4) == 0 && std::memcmp(&bytes[8], "ILBM", 4) == 0, "the FORM size is the size of the file");
+        remove_file(path);
         check(!read_hires_ilbm(path, &back, &err) && err.find("could not open") != std::string::npos, "reading a file that is not there is refused");
         check(!write_hires_ilbm(samples[0].frame, std::string(RENDERHAM_TMPDIR) + "/no-such-dir/x.iff", {}, &err) && err.find("could not open") != std::string::npos,
               "writing into a folder that is not there is refused");
@@ -1617,7 +1630,7 @@ void test_hires_ilbm() {
         IlbmWriteOptions wo;
         check(write_hires_pchg_ilbm(samples[0].frame, old, wo, &err) && !read_hires_ilbm(old, &back, &err) && err.find("no HMCH") != std::string::npos,
               "a file from write_hires_pchg_ilbm (no HMCH) is refused as not hires multicolor");
-        std::filesystem::remove(old);
+        remove_file(old);
     }
 }
 
@@ -1990,7 +2003,7 @@ void test_pipeline() {
 
     const std::string src_png = std::string(RENDERHAM_TMPDIR) + "/hires_src.png";
     const std::string out_iff = std::string(RENDERHAM_TMPDIR) + "/hires_out.iff";
-    std::filesystem::remove(out_iff);
+    remove_file(out_iff);
     src.save_png(src_png);
 
     // Hires multicolor is saved with the extension chunks, and reading the file gives back exactly the
@@ -2025,7 +2038,7 @@ void test_pipeline() {
         mo.lace = v.lace;
         mo.hires_optimize_passes = v.optimize;
         const std::string var_iff = std::string(RENDERHAM_TMPDIR) + "/hires_variant.iff";
-        std::filesystem::remove(var_iff);
+        remove_file(var_iff);
         ConversionResult vr = pipeline.convert(src_png, var_iff, mo);
         PreviewResult vp = pipeline.preview(src_png, mo);
         HiresFrame back;
@@ -2117,7 +2130,7 @@ void test_cli() {
     std::printf("command line\n");
     const std::string in = std::string(RENDERHAM_TMPDIR) + "/hires_src.png";
     const std::string preview = std::string(RENDERHAM_TMPDIR) + "/hires_preview.png";
-    std::filesystem::remove(preview);
+    remove_file(preview);
     std::string out;
     int rc = run("--mode hires-multicolor -i \"" + in + "\" --preview \"" + preview + "\" --height 64 --fit stretch", &out);
     check(rc == 0 && out.find("colors per line") != std::string::npos, "--mode hires-multicolor with --preview works");
@@ -2135,7 +2148,7 @@ void test_cli() {
     check(rc == 1 && out.find("--output or --preview") != std::string::npos, "without --output and --preview it refuses");
     {
         const std::string strict_iff = std::string(RENDERHAM_TMPDIR) + "/cli_strict.iff";
-        std::filesystem::remove(strict_iff);
+        remove_file(strict_iff);
         rc = run("--mode dynamic-hires --strict-pchg -i \"" + in + "\" -o \"" + strict_iff + "\" --height 64 --fit stretch", &out);
         check(rc == 0 && out.find("within the limits") != std::string::npos && out.find("warning") == std::string::npos,
               "--strict-pchg saves without a warning");
@@ -2146,8 +2159,8 @@ void test_cli() {
     }
     {
         const std::string mc_iff = std::string(RENDERHAM_TMPDIR) + "/cli_multicolor.iff";
-        std::filesystem::remove(mc_iff);
-        std::filesystem::remove(preview);
+        remove_file(mc_iff);
+        remove_file(preview);
         rc = run("--mode hires-multicolor -i \"" + in + "\" -o \"" + mc_iff + "\" --preview \"" + preview + "\" --height 64 --fit stretch", &out);
         check(rc == 0 && out.find("HMCH") != std::string::npos && out.find("PCHG:") == std::string::npos && std::filesystem::exists(mc_iff) &&
                   std::filesystem::exists(preview),
@@ -2179,14 +2192,14 @@ void test_cli() {
     check(rc == 1 && out.find("unknown --mode") != std::string::npos && out.find("dynamic-hires") != std::string::npos,
           "an unknown mode is refused and the modes are named");
 
-    std::filesystem::remove(preview);
+    remove_file(preview);
     rc = run("--mode dynamic-hires -i \"" + in + "\" --preview \"" + preview + "\" --height 64 --fit stretch", &out);
     check(rc == 0 && out.find("(dynamic-hires,") != std::string::npos && std::filesystem::exists(preview),
           "--mode dynamic-hires with --preview works");
     rc = run("--mode dynamic-hires -i \"" + in + "\"", &out);
     check(rc == 1 && out.find("--output or --preview") != std::string::npos, "dynamic-hires without --output and --preview refuses");
     const std::string cli_iff = std::string(RENDERHAM_TMPDIR) + "/cli_dynamic.iff";
-    std::filesystem::remove(cli_iff);
+    remove_file(cli_iff);
     rc = run("--mode dynamic-hires -i \"" + in + "\" -o \"" + cli_iff + "\" --height 64 --fit stretch", &out);
     check(rc == 0 && out.find("PCHG:") != std::string::npos && std::filesystem::exists(cli_iff), "dynamic-hires with --output saves an IFF and reports the PCHG figures");
     const ParsedIlbm cp = parse_ilbm(cli_iff);
