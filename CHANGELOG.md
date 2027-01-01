@@ -13,6 +13,67 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **EXPERIMENTAL**: `--mode dynamic-hires` and `--mode hires-multicolor` in the command line tool (and
+  `DisplayMode::DynamicHires` and `HiresMulticolor` in the library), for HiRes (640 wide) on an OCS Amiga
+  without HAM. Dynamic HiRes gives every line its own 16 of the 4096 colours. Hires multicolor keeps
+  register 0 common to all lines and, where it lowers the error, draws a line with 3 bitplanes and one register
+  reloaded every 32 pixels, for up to 28 colours in a line, and puts four attached sprites per band of 8 raster
+  lines (15 colours, low-resolution, per field when interlaced) where the playfield is worst (`--no-sprites`
+  leaves them out). Hires multicolor can be saved with `-o` as an IFF ILBM with extension chunks (see below); only a
+  program written for them shows it as meant.
+  Dynamic HiRes can be saved with `-o` as an IFF ILBM with a PCHG chunk (line by line palette changes), also
+  interlaced; it goes beyond the 7 changes per line that the PCHG specification advises, and the tool says
+  so. `--strict-pchg` keeps to the specification instead: at most 7 palette changes per line and, interlaced,
+  one palette for each pair of lines. See `docs/hires-multicolor.md`.
+- **EXPERIMENTAL**: an optimiser for both HiRes modes (direct binary search over the pixels, the line palettes and
+  the sprite colours, on the error after a small Gaussian blur): `--optimize <n>` (sweeps, default 4, 0 = off) and
+  `--blur <sigma>` (default 0.5) in the command line tool, `hires_optimize_passes` and `hires_blur_sigma` in
+  `ConversionOptions`, `optimize_hires()` in the library. On the two test pictures SSIM rises from 0.84 to 0.93 and
+  from 0.74 to 0.88. With `--strict-pchg` the palettes are left alone, so the PCHG limits still hold.
+- **EXPERIMENTAL**: `--look <sharp|flat|crt|0..2>` and `--detail <w>` for both HiRes modes (`hires_detail` in
+  `ConversionOptions`, `aic/hires_look.hpp` in the library). Blur and the weight of the plain per-pixel error
+  together decide how much the optimiser dithers; `--look` sets both: `sharp` (the default, unchanged),
+  `flat` (about the flat-panel version of Amiga_OCS_tests) and `crt` (blur 1.0, detail 0.3: a milder version of its
+  CRT version, chosen by eye on a flat panel; see `docs/hires-multicolor.md`), with numbers in between.
+  `--blur` or `--detail`, given too, win. `--profile fast|standard|best` sets `--optimize` to 2, 4, 8 in the HiRes
+  modes. `docs/hires-multicolor.md` ("The look") has the figures against the reference. The status line of the HiRes
+  modes names the optimiser and its two values instead of the ditherer, because with the optimiser on the ditherer
+  only chooses where it starts (and without it `--blur`, `--detail` and `--look` do nothing).
+- A test that keeps HAM6 as it was (`tests/test_ham6_unchanged.cpp`): the HiRes settings do nothing to a HAM6 file
+  (on every platform), and with `RENDERHAM_HAM6_FINGERPRINTS=1` on Linux x86-64 the files of 14 conversions are the
+  ones `main` made before the HiRes modes existed (they hold on Ubuntu and Debian; the last bit of a float result
+  differs with newer toolchains, so this is not checked by default; the CI job "Build and test" on Ubuntu 24.04 sets it).
+- **EXPERIMENTAL**: `write_hires_ilbm()` and `read_hires_ilbm()` in the library store a hires multicolor (or Dynamic
+  HiRes) picture, with its reloads in the middle of a line and its sprites, as an IFF ILBM with extension chunks
+  (`HMCH`, `HMLN`, `HMSB`, `HMSP`): the bitplanes hold the register each pixel uses, so a viewer that does not know the
+  chunks shows the picture with the colours each line starts with. The reader refuses anything the hardware could
+  not show. `convert()` and `renderHAM --mode hires-multicolor -o` use them; Dynamic HiRes stays an IFF ILBM with PCHG.
+  See `docs/hires-multicolor-format.md`.
+- **GUI, EXPERIMENTAL**: Dynamic HiRes and hires multicolor. A choice in the toolbar (HAM6 / Dynamic HiRes /
+  Hires multicolor) switches the settings box (optimiser passes, blur, sprites, strict PCHG; the HAM-only controls
+  and the palette box are hidden), the resolution presets (640 wide) and the preview; a hires picture can be
+  previewed and saved (`Ctrl+S`; the file as the command line writes it). The view choice has a **Structure map**
+  in these modes (`aic::make_hires_map()`: palette changes per line, 3-bitplane lines and sprite pixels), "Simulate
+  interlace" becomes "Simulate pixel shape", the status line gives the colours per line and, after a save, the
+  PCHG figures and warnings. The first hires multicolor save in a session shows a notice about the extension chunks.
+  "Save current settings" remembers the mode. No animation in these modes. Opening a saved hires file in the GUI
+  is described under the next item. See `docs/hires-gui.md`.
+- **GUI, EXPERIMENTAL**: the dithering group reads the same in all three modes. HAM6 is as before (and a test keeps
+  its files as `main` made them). In the HiRes modes the list of ditherers starts with **Optimised** (the default):
+  a **look slider** (Sharp, Flat panel, CRT) takes the place of the strength, and the **Quality profile** now also
+  sets the optimiser rounds (Fast 2, Standard 4, Best quality 8). A classic ditherer there brings the strength back
+  and turns the optimiser off. **Expert settings** shows **Blur** and the new **Detail** (the weight of the plain
+  per-pixel error, so far only in the library). The palette lock no longer greys out the profile in the HiRes modes.
+  New keys in the settings file (`HiresDither`, `HiresLook`, `HiresDetail`, `HiresExpert`); a file from before keeps
+  its meaning (0 rounds = the classic ditherer it saved). Saved from the GUI, a hires file is byte-identical to the
+  command line's with the same settings. German translation updated. See `docs/hires-gui.md`.
+- **EXPERIMENTAL**: reading saved hires files. `read_hires_pchg_ilbm()` / `parse_hires_pchg_ilbm()` read a Dynamic HiRes
+  file (IFF ILBM, 4 bitplanes, HiRes, with or without PCHG; uncompressed 12-bit PCHG, which is what the writer makes;
+  Huffman and 32-bit PCHG are refused with a message), and `read_hires_file()` / `parse_hires_file()` read either kind,
+  telling them apart by the `HMCH` chunk. **GUI**: opening an IFF picture (Open dialog, drag and drop, command line)
+  shows it in the preview pane as a player would, instead of converting it; the source picture and the settings stay.
+  HAM6 files are refused with a message. Also fixed: the frames of an animation preview kept the title and pixel
+  shape of a hires result shown before.
 - **GUI**: **Integer scaling only** in the *Crop* box. The width of the crop box is then always a whole
   multiple of the target width and its height a whole multiple of the target height (for 100×50: widths 100,
   200, 300 … and heights 50, 100, 150 …), so every target pixel stands for the same block of source pixels.
@@ -20,9 +81,21 @@ All notable changes to this project are documented here. The format follows
   factor (the box has the target's ratio). It works with the spinners (they step by the target's width and
   height), typed values and the rubber band, and follows a change of the target resolution. The unit is
   pixels while it is on. Not saved with the settings, like the other crop controls.
+- **Credits**: the README has a section "Credits" naming **natas (MacGyver4B)** and
+  [Amiga_OCS_tests](https://github.com/MacGyver4B/Amiga_OCS_tests), the reference of the hires multicolor mode
+  (idea, hardware figures, idea of the optimiser, published pictures as a measuring reference; no code or pictures
+  are included), and the GUI's About dialog names it and links to it (German translation added).
+  `THIRD_PARTY_NOTICES.md` says the same.
+- **Documentation**: the README describes the HiRes modes (a section "HiRes modes (experimental)", the options in the
+  command line table, a note in "Good to know"); the descriptions in the packages (AppStream, Debian, the Windows
+  and macOS READMEs) and the About dialog mention them. **The window screenshots of the README and the AppStream
+  metadata are still those of 0.2.0** and do not show the mode choice, the look slider or the structure map; the
+  README says so. The status lines of the hires documents say "experimental" instead of naming a branch.
 
 ### Fixed
 
+- `docs/hires-multicolor.md` gave the figures of the flat-panel version of Amiga_OCS_tests (blurred error 0.0052
+  and 0.0061, SSIM 0.896 and 0.757) as "the reference" without saying so. Its CRT version is now named too.
 - **Windows build**: the workflow and the build instructions name `mingw-w64-ucrt-x86_64-wxwidgets3.4-msw`.
   MSYS2 no longer has `wxwidgets3.3-msw` (it offers 3.4 now), so installing it failed with "target not found"
   and the Windows job was red from 29 December 2026 on. The dark mode is the same (wxWidgets 3.3 and newer).

@@ -42,6 +42,22 @@ public:
     // Builds a full ConversionOptions from the current control states.
     aic::ConversionOptions GetOptions() const;
 
+    // The screen mode the controls are set up for: HAM6, or one of the two experimental hires modes
+    // (docs/hires-gui.md). The mode decides which presets the resolution choice offers, which of the
+    // conversion settings are shown (HAM-only ones, or the hires ones), whether the palette box and the
+    // animation are available, and the options GetOptions() builds.
+    aic::DisplayMode GetMode() const { return mode_; }
+    bool IsHiresMode() const { return aic::is_hires_mode(mode_); }
+    // What the frame's mode choice does. With `notify`, the frame is told (mode-changed and options-changed
+    // callbacks); LoadDefaults sets the mode without.
+    void SetMode(aic::DisplayMode mode, bool notify = true);
+    // Called after the mode changed (SetMode with notify): the frame adjusts what it shows of its own -
+    // its mode choice, titles, the view choice, the height of this panel.
+    void SetModeChangedCallback(std::function<void()> cb) { mode_changed_cb_ = std::move(cb); }
+    // The settings got taller or shorter without the mode changing (the expert sliders of the hires modes were shown or
+    // hidden): the frame resizes the scrolled area.
+    void SetLayoutChangedCallback(std::function<void()> cb) { layout_changed_cb_ = std::move(cb); }
+
     // Lets crop spinner ranges/labels make sense once an image is
     // loaded (pixel-mode max = source dimension).
     void SetSourceSize(int width, int height);
@@ -201,6 +217,30 @@ private:
         int width, height;
     };
 
+    // --- Screen mode (see GetMode) ---
+    struct ModeSize {  // what the resolution controls show for one mode
+        int preset = 0;
+        int width = 320;
+        int height = 256;
+    };
+    void ApplyMode();               // shows/hides and enables what the current mode needs
+    ModeSize CurrentSize() const;   // the resolution controls as they are now
+    void ShowSize(const ModeSize&); // fills the resolution controls with the presets of the current mode
+    void OnHiresSettingChanged();   // the labels of the hires sliders
+    // Dithering in the hires modes (see ApplyMode): the first entry of the choice is "Optimised", a search over the
+    // whole picture that decides the dithering itself, with a look slider (sharp - flat panel - CRT) in the place
+    // of the strength; the other entries are the classic ditherers, without the search. HAM6 has its list as before.
+    bool HiresOptimised() const;      // a hires mode with the method "Optimised"
+    wxString DitherKey() const;       // the ditherer chosen, or "" for "Optimised"
+    void ShowDitherList(bool hires);  // fills dither_choice_ for a group of modes and selects what that group had
+    void UpdateDitherRow();           // strength or look slider, and what only the search needs
+    void OnHiresLookChanged(wxCommandEvent&);
+    void OnHiresExpertSliderChanged(wxCommandEvent&);
+    void OnHiresExpertToggled(wxCommandEvent&);
+    void ApplyHiresLook(int look_slider);  // writes the blur and the detail weight of a look into the two sliders
+    void UpdateHiresLookLabel();
+    bool HiresLookIsCustom() const;   // blur or detail were set by hand, away from what the look slider stands for
+
     void BuildCropBox(wxSizer* parent_sizer);
     void BuildAnimationBox(wxSizer* parent_sizer);
     void BuildResolutionBox(wxSizer* parent_sizer);
@@ -300,7 +340,13 @@ private:
     void OnTargetSizeChanged();
 
     int src_width_ = 0, src_height_ = 0;
-    std::vector<ResolutionPreset> presets_;
+    std::vector<ResolutionPreset> presets_;  // the presets of the current mode (ham_presets_ or hires_presets_)
+    std::vector<ResolutionPreset> ham_presets_, hires_presets_;
+    aic::DisplayMode mode_ = aic::DisplayMode::Ham6;
+    ModeSize ham_size_{0, 320, 256};    // the resolution controls as they were last in each mode
+    ModeSize hires_size_{0, 640, 512};
+    std::function<void()> mode_changed_cb_;
+    std::function<void()> layout_changed_cb_;
     std::vector<AspectRatioPreset> ratio_presets_;
     std::function<void()> crop_changed_cb_;
     std::function<void(bool)> animation_toggled_cb_;
@@ -353,6 +399,13 @@ private:
     wxStaticText* pixel_aspect_label_ = nullptr;
 
     wxChoice* dither_choice_ = nullptr;
+    wxSizer* dither_row_ = nullptr;
+    bool dither_choice_is_hires_ = false;  // which list the choice holds
+    wxString ham_dither_ = "floyd-steinberg";  // what each group of modes had chosen while the other is shown
+    wxString hires_dither_;                    // "" = Optimised
+    wxSlider* hires_look_ = nullptr;           // integer 0..200 = the look 0..2 (aic/hires_look.hpp)
+    wxStaticText* hires_look_label_ = nullptr;
+    wxStaticText* profile_label_ = nullptr;
     wxChoice* profile_choice_ = nullptr;  // the profiles in aic::quality_profiles() order, then "Custom"
     wxChoice* quantizer_choice_ = nullptr;
     wxChoice* importance_choice_ = nullptr;
@@ -365,6 +418,24 @@ private:
     wxStaticText* dither_strength_label_ = nullptr;
     wxCheckBox* line_start_modify_ = nullptr;
     wxChoice* lookahead_choice_ = nullptr;  // selection 0..3 = lookahead depth 1..4
+
+    // The conversion settings box holds the HAM controls and the hires ones; ApplyMode shows one set.
+    wxStaticBoxSizer* color_box_ = nullptr;
+    wxSizer *profile_row_ = nullptr, *choice_row_ = nullptr, *left_cell_ = nullptr, *option_row_ = nullptr;
+    wxSizer* hires_row_ = nullptr;
+    wxWindow* quantizer_label_ = nullptr;
+    wxSizer* right_column_ = nullptr;
+    wxSizer* palette_box_ = nullptr;
+    wxStaticText* hires_passes_label_ = nullptr;
+    wxSlider* hires_passes_ = nullptr;   // optimiser passes 1..8 (no optimiser: the method is a classic ditherer)
+    wxStaticText* hires_blur_label_ = nullptr;
+    wxSlider* hires_blur_ = nullptr;     // integer 0..30, represents 0.0..3.0 pixels
+    wxStaticText* hires_detail_label_ = nullptr;
+    wxSlider* hires_detail_ = nullptr;   // integer 0..80, represents 0.00..4.00
+    wxCheckBox* hires_expert_ = nullptr;  // shows the blur and detail sliders (the expert settings behind the look)
+    wxSizer* hires_expert_grid_ = nullptr;
+    wxCheckBox* hires_sprites_ = nullptr;      // hires multicolor only
+    wxCheckBox* hires_strict_pchg_ = nullptr;  // Dynamic HiRes only
 
     wxCheckBox* compress_ = nullptr;
     wxRadioBox* lace_mode_ = nullptr;  // Automatic / On / Off

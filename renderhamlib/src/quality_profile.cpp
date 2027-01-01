@@ -5,12 +5,12 @@
 namespace aic {
 
 const std::vector<QualityProfileInfo>& quality_profiles() {
-    // "standard" must stay equal to the defaults of ConversionOptions (tests/test_profiles.cpp
-    // checks it); change them together.
+    // "standard" must stay equal to the defaults of ConversionOptions, hires_optimize_passes included
+    // (tests/test_profiles.cpp checks it); change them together.
     static const std::vector<QualityProfileInfo> profiles = {
-        {QualityProfile::Fast, "fast", "Fast", "kmeans", 1, 0, 8},
-        {QualityProfile::Standard, "standard", "Standard", "kmeans", 4, 0, 8},
-        {QualityProfile::Best, "best", "Best quality", "kmeans", 8, 4, 8},
+        {QualityProfile::Fast, "fast", "Fast", "kmeans", 1, 0, 8, 2},
+        {QualityProfile::Standard, "standard", "Standard", "kmeans", 4, 0, 8, 4},
+        {QualityProfile::Best, "best", "Best quality", "kmeans", 8, 4, 8, 8},
     };
     return profiles;
 }
@@ -32,6 +32,7 @@ void apply_quality_profile(const QualityProfileInfo& profile, ConversionOptions*
     options->palette_refinement_iterations = profile.palette_refinement_iterations;
     options->lookahead = profile.lookahead;
     options->lookahead_beam = profile.lookahead_beam;
+    options->hires_optimize_passes = profile.hires_optimize_passes;
 }
 
 std::optional<QualityProfile> matching_quality_profile(const ConversionOptions& options) {

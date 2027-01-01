@@ -38,6 +38,7 @@ int main() {
         check(o.palette_refinement_iterations == defaults.palette_refinement_iterations, "standard: refinement passes are the library default");
         check(o.lookahead == defaults.lookahead, "standard: lookahead is the library default");
         check(o.lookahead_beam == defaults.lookahead_beam, "standard: lookahead beam is the library default");
+        check(o.hires_optimize_passes == defaults.hires_optimize_passes, "standard: the optimiser rounds of the hires modes are the library default");
     }
 
     // --- the table --------------------------------------------------------------------------

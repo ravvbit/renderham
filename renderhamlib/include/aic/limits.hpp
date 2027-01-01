@@ -18,6 +18,11 @@ constexpr int kMinDimension = 1;
 constexpr int kMaxDimension = 8192;
 constexpr int kMaxIffDimension = 65535;
 
+// DisplayMode::DynamicHires and HiresMulticolor (experimental): the HiRes width of an OCS Amiga, and the most lines
+// (PAL, interlaced) it can show.
+constexpr int kHiresWidth = 640;
+constexpr int kHiresMaxHeight = 512;
+
 constexpr int kMaxLookahead = 8;  // 0 and 1 both mean greedy
 constexpr int kMinBeam = 1;
 constexpr int kMaxBeam = 32;

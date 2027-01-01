@@ -137,19 +137,44 @@ private:
     void UpdateSaveButtonLabels(bool animation_enabled);
     void SyncCropOverlayFromParams();  // spinners/checkbox -> rubber-band
     void OnCropOverlayEdited(wxRect rect_px);  // rubber-band drag -> spinners
-    void SetStatus(const wxString& text);
+    // The status line is cut off at the window's width; the tooltip (the text itself, unless given) has all of it.
+    void SetStatus(const wxString& text, const wxString& tooltip = wxString());
     void UpdateTargetDirTooltip();  // reflects target_dir_ (or its absence) on the button
 
     // Builds the "<title>  [-][Passend][100%][+]  <zoom%>" row shared by
     // both preview columns, wired to the given view, so source and
     // result end up with pixel-identical layouts (and therefore equal
     // ImageView sizes - the whole point of sharing this).
-    wxSizer* BuildPreviewHeader(const wxString& title, ImageView* view, wxStaticText** out_zoom_label);
+    wxSizer* BuildPreviewHeader(const wxString& title, ImageView* view, wxStaticText** out_zoom_label,
+                                wxStaticText** out_title_label = nullptr);
+
+    // --- Screen mode (docs/hires-gui.md) -----------------------------------------------------
+    // The mode choice of the parameter panel changed (and once at startup, for the saved one).
+    void OnModeChanged();
+    // Titles and wording that depend on the mode of the picture on display - or, with none, of the
+    // controls: the preview title, "HAM map" / "Structure map", "Simulate interlace" / "Simulate pixel
+    // shape". Called when the mode or the picture on display changes.
+    void UpdateModeUi();
+    // A file the hires modes saved (Dynamic HiRes or hires multicolor), shown in the preview pane as a player shows it.
+    // Opening or dropping an IFF picture comes here (LoadImage); the source picture and the controls are left alone.
+    void ViewIff(const wxString& path);
+    // A frame of an animation preview takes the place of whatever the preview pane showed (HAM6, a hires result, a file).
+    void ShowAnimationFrame(aic::PreviewResult frame);
+    // The status line for a finished conversion (both kinds) and the text after a save.
+    wxString PreviewStatusText(const aic::PreviewResult& result, aic::DisplayMode mode) const;
+    // `details` (if given) gets what does not fit the status line, for its tooltip.
+    wxString SavedStatusText(const aic::ConversionResult& result, aic::DisplayMode mode, const wxString& file,
+                             wxString* details) const;
 
     wxString input_path_;
     wxString target_dir_;  // persisted immediately on change, like the language setting
     std::optional<aic::Image> source_image_;
     std::optional<aic::PreviewResult> last_preview_;
+    aic::DisplayMode preview_display_mode_ = aic::DisplayMode::Ham6;  // the mode of last_preview_
+    wxString viewed_file_;  // not empty: the preview pane shows this IFF file (ViewIff), not a conversion
+    bool hires_save_notice_shown_ = false;  // the one-time note after saving hires multicolor (per session)
+    wxStaticText* preview_title_ = nullptr;
+    wxChoice* mode_choice_ = nullptr;  // in the toolbar: HAM6 / Dynamic HiRes / Hires multicolor
 
     wxStaticText* input_label_ = nullptr;
     wxButton* recent_btn_ = nullptr;

@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iomanip>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -96,7 +97,8 @@ void print_usage(const char* prog) {
         "                            pattern amplitude; lower values mean less noise\n"
         "      --profile <name>      Quality profile: fast, standard (the default) or best.\n"
         "                            Sets --quantizer, --palette-iterations, --lookahead and\n"
-        "                            --lookahead-beam together; those options, given too, win.\n"
+        "                            --lookahead-beam together (and in the hires modes --optimize:\n"
+        "                            2, 4, 8); those options, given too, win.\n"
         "                            fast = 1 refinement pass (about a quarter less time, same\n"
         "                            error); best = 8 passes and lookahead 4 (about 5 % less\n"
         "                            error on photos, about 7 times slower)\n"
@@ -143,6 +145,41 @@ void print_usage(const char* prog) {
         "      --lace                Force the CAMG LACE (interlace) bit on\n"
         "      --no-lace             Force the CAMG LACE bit off\n"
         "                            (default: auto - on when --height >= 400)\n"
+        "      --mode <name>         ham6 (the default) | dynamic-hires (EXPERIMENTAL: 640 pixels\n"
+        "                            wide, 16 colors of its own in every line; saved as an IFF\n"
+        "                            ILBM with a PCHG chunk, see docs/hires-multicolor.md) |\n"
+        "                            hires-multicolor (EXPERIMENTAL: more than 16 colors per line\n"
+        "                            in HiRes without HAM; saved as an IFF ILBM with extension\n"
+        "                            chunks that only a program written for them can show, see\n"
+        "                            docs/hires-multicolor-format.md). Both hires modes: width 640,\n"
+        "                            defaults 640x480; most options of the HAM6 encoder, such as\n"
+        "                            the quantizer, have no effect there. Without -o, --preview is\n"
+        "                            required\n"
+        "      --strict-pchg         With --mode dynamic-hires: keep the palettes within what the\n"
+        "                            PCHG file format allows: at most 7 palette changes per line,\n"
+        "                            and in an interlaced picture one palette for each pair of\n"
+        "                            lines (changes on even lines only). Costs some quality\n"
+        "      --optimize <n>        Both hires modes: n rounds of an optimiser that improves the\n"
+        "                            whole picture after the encoder (default 4, 0 = off; --profile\n"
+        "                            fast, standard, best set 2, 4, 8). The optimiser decides how\n"
+        "                            the picture is dithered: with it, --dither and\n"
+        "                            --dither-strength only choose where it starts and hardly\n"
+        "                            change the result; without it (0) they are the dither and\n"
+        "                            --look, --blur and --detail do nothing\n"
+        "      --look <name|0..2>    Both hires modes: how much the optimiser dithers, as a look of\n"
+        "                            the screen: sharp (0, the default: the best error and SSIM),\n"
+        "                            flat (1, about the LCD version of Amiga_OCS_tests) or crt (2,\n"
+        "                            a lot of dither noise that a tube blends); a number in\n"
+        "                            between works too. It sets --blur and --detail together;\n"
+        "                            either one, given too, wins\n"
+        "      --blur <sigma>        The blur the optimiser works for, in pixels, 0-5 (default 0.5):\n"
+        "                            small = sharp, little dither noise (flat panel), 1.0 and\n"
+        "                            more = more dithering (CRT)\n"
+        "      --detail <w>          How much the plain error of a single pixel counts next to the\n"
+        "                            blurred one, 0-100 (default 2): large = little dithering, a\n"
+        "                            sharp picture; small (0.1 to 0.3) = more dithering\n"
+        "      --no-sprites          With --mode hires-multicolor: leave the four sprites per band\n"
+        "                            out (to see what they add)\n"
         "      --preview <path.png>  Also write a decoded PNG preview\n"
         "      --ham-map <path.png>  Also write a map of the HAM operation used per pixel\n"
         "                            (black = Select, red/green/blue = Modify R/G/B)\n"
@@ -180,6 +217,13 @@ int parse_int(const char* flag, const char* text, int lo, int hi) {
             ", got '" + text + "'");
     }
     return static_cast<int>(v);
+}
+
+// 0.5 -> "0.5", 2 -> "2", 0.30000001 -> "0.3" (for the status line)
+std::string format_number(float v) {
+    std::ostringstream os;
+    os << std::setprecision(3) << v;
+    return os.str();
 }
 
 float parse_float(const char* flag, const char* text, float lo, float hi) {
@@ -221,6 +265,9 @@ int main(int argc, char** argv) {
     opts.quality_metrics = true;  // the CLI reports the perceptual figures, too (~50 ms at 320x256)
     int rotate_quarter_turns = 0;
     bool flip_h = false, flip_v = false;
+    bool width_given = false, height_given = false;
+    std::optional<float> look_given;
+    bool blur_given = false, detail_given = false;
 
     // --profile first, wherever it stands on the command line, so that the options that set one of
     // its four values by hand (--quantizer, --palette-iterations, --lookahead, --lookahead-beam)
@@ -255,7 +302,7 @@ int main(int argc, char** argv) {
             for (const auto& p : aic::quality_profiles()) {
                 std::cout << p.key << ": --quantizer " << p.quantizer << " --palette-iterations "
                           << p.palette_refinement_iterations << " --lookahead " << p.lookahead << " --lookahead-beam "
-                          << p.lookahead_beam << "\n";
+                          << p.lookahead_beam << " (hires modes: --optimize " << p.hires_optimize_passes << ")\n";
             }
             return 0;
         } else if (a == "--profile" && need_arg(i, argc, a.c_str())) {
@@ -280,8 +327,10 @@ int main(int argc, char** argv) {
             opts.crop = spec;
         } else if (a == "--width" && need_arg(i, argc, a.c_str())) {
             opts.target_width = parse_int("--width", argv[++i], aic::limits::kMinDimension, aic::limits::kMaxDimension);
+            width_given = true;
         } else if (a == "--height" && need_arg(i, argc, a.c_str())) {
             opts.target_height = parse_int("--height", argv[++i], aic::limits::kMinDimension, aic::limits::kMaxDimension);
+            height_given = true;
         } else if (a == "--pixel-aspect" && need_arg(i, argc, a.c_str())) {
             opts.pixel_aspect_ratio = parse_float("--pixel-aspect", argv[++i], aic::limits::kMinPixelAspect, aic::limits::kMaxPixelAspect);
         } else if (a == "--brightness" && need_arg(i, argc, a.c_str())) {
@@ -360,6 +409,40 @@ int main(int argc, char** argv) {
             opts.lace = true;
         } else if (a == "--no-lace") {
             opts.lace = false;
+        } else if (a == "--strict-pchg") {
+            opts.strict_pchg = true;
+        } else if (a == "--no-sprites") {
+            opts.hires_sprites = false;
+        } else if (a == "--optimize" && need_arg(i, argc, a.c_str())) {
+            opts.hires_optimize_passes = parse_int("--optimize", argv[++i], 0, 100);
+        } else if (a == "--blur" && need_arg(i, argc, a.c_str())) {
+            opts.hires_blur_sigma = parse_float("--blur", argv[++i], 0.0f, 5.0f);
+            blur_given = true;
+        } else if (a == "--detail" && need_arg(i, argc, a.c_str())) {
+            opts.hires_detail = parse_float("--detail", argv[++i], 0.0f, 100.0f);
+            detail_given = true;
+        } else if (a == "--look" && need_arg(i, argc, a.c_str())) {
+            const std::string v = argv[++i];
+            if (const aic::HiresLookInfo* station = aic::find_hires_look(v)) {
+                look_given = station->look;
+            } else {
+                std::string names;
+                for (const auto& l : aic::hires_looks()) names += (names.empty() ? "" : ", ") + std::string(l.key);
+                char* end = nullptr;
+                const float number = std::strtof(v.c_str(), &end);
+                if (v.empty() || end != v.c_str() + v.size() || !std::isfinite(number) || number < 0.f || number > aic::kHiresLookMax)
+                    die("--look expects one of: " + names + ", or a number from 0 to " + std::to_string(static_cast<int>(aic::kHiresLookMax)) + "; got '" + v + "'");
+                look_given = number;
+            }
+        } else if (a == "--mode" && need_arg(i, argc, a.c_str())) {
+            std::string m = argv[++i];
+            if (m == "ham6") opts.display_mode = aic::DisplayMode::Ham6;
+            else if (m == "dynamic-hires") opts.display_mode = aic::DisplayMode::DynamicHires;
+            else if (m == "hires-multicolor") opts.display_mode = aic::DisplayMode::HiresMulticolor;
+            else {
+                std::cerr << "error: unknown --mode '" << m << "' (ham6, dynamic-hires or hires-multicolor)\n";
+                return 1;
+            }
         } else if (a == "--preview" && need_arg(i, argc, a.c_str())) {
             opts.preview_png_path = argv[++i];
         } else if (a == "--ham-map" && need_arg(i, argc, a.c_str())) {
@@ -373,6 +456,87 @@ int main(int argc, char** argv) {
             print_usage(argv[0]);
             return 1;
         }
+    }
+
+    if (look_given) {
+        // A look sets the blur and the detail weight together; either one, given by hand, wins, wherever it stands.
+        const aic::HiresLookValues look = aic::hires_look_values(*look_given);
+        if (!blur_given) opts.hires_blur_sigma = look.blur_sigma;
+        if (!detail_given) opts.hires_detail = look.detail;
+    }
+
+    if (aic::is_hires_mode(opts.display_mode)) {
+        // Experimental. Dynamic HiRes is saved as an IFF ILBM with PCHG, hires multicolor with extension chunks.
+        const bool dynamic = opts.display_mode == aic::DisplayMode::DynamicHires;
+        const char* mode_name = dynamic ? "dynamic-hires" : "hires-multicolor";
+        if (input_path.empty() || (output_path.empty() && opts.preview_png_path.empty())) {
+            std::cerr << "error: --mode " << mode_name << " needs --input and --output or --preview\n";
+            return 1;
+        }
+        if (!width_given) opts.target_width = aic::limits::kHiresWidth;
+        if (!height_given) opts.target_height = 480;
+        aic::ImageTransform t;
+        if (flip_h) t = t.then(aic::ImageTransform::flip_horizontal());
+        if (flip_v) t = t.then(aic::ImageTransform::flip_vertical());
+        opts.source_transform = t.then(aic::ImageTransform::rotate_cw(rotate_quarter_turns));
+        aic::ConversionPipeline hires_pipeline;
+        aic::HiresStats stats;
+        aic::QualityMetrics metrics;
+        double mean_error = 0.0;
+        aic::PchgInfo pchg;
+        if (!output_path.empty()) {
+            aic::ConversionResult cr = hires_pipeline.convert(input_path, output_path, opts);
+            if (!cr.success) {
+                std::cerr << "conversion failed: " << cr.error_message << "\n";
+                return 1;
+            }
+            stats = cr.hires_stats;
+            metrics = cr.metrics;
+            mean_error = cr.mean_oklab_error;
+            pchg = cr.pchg;
+        } else {
+            aic::PreviewResult pv = hires_pipeline.preview(input_path, opts);
+            if (!pv.success) {
+                std::cerr << "conversion failed: " << pv.error_message << "\n";
+                return 1;
+            }
+            stats = pv.hires_stats;
+            metrics = pv.metrics;
+            mean_error = pv.mean_oklab_error;
+        }
+        std::cout << "wrote " << (output_path.empty() ? opts.preview_png_path : output_path) << " (" << mode_name
+                  << ", EXPERIMENTAL, " << opts.target_width << "x" << opts.target_height
+                  << (opts.hires_optimize_passes > 0
+                          ? ", optimiser: " + std::to_string(opts.hires_optimize_passes) + " rounds, blur " +
+                                format_number(opts.hires_blur_sigma) + ", detail " + format_number(opts.hires_detail)
+                          : ", dither=" + opts.ditherer_name)
+                  << ", colors per line: max " << stats.max_colors_per_line
+                  << ", mean " << stats.mean_colors_per_line << ", in the picture: " << stats.colors_in_picture
+                  << (opts.display_mode == aic::DisplayMode::HiresMulticolor
+                          ? ", 3-bitplane lines: " + std::to_string(stats.planes3_lines) +
+                                ", sprite pixels: " + std::to_string(stats.sprite_pixels)
+                          : std::string())
+                  << ", mean OKLab error=" << mean_error;
+        if (metrics.valid) std::cout << ", blurred error=" << metrics.blurred_error << ", SSIM=" << metrics.ssim;
+        std::cout << ")\n";
+        if (!output_path.empty() && !dynamic) {
+            std::cout << "the file holds extension chunks (HMCH, HMLN, ...): a program written for them shows the picture "
+                         "as meant, any other viewer shows the colors a line starts with (docs/hires-multicolor-format.md)\n";
+        }
+        if (!output_path.empty() && dynamic) {
+            std::cout << "PCHG: " << pchg.total_changes << " palette changes on " << pchg.changed_lines
+                      << " lines, at most " << pchg.max_changes << " on one line"
+                      << (opts.strict_pchg ? " (within the limits of the specification)" : "") << "\n";
+            if (pchg.max_changes > aic::kPchgPolicyMaxChanges)
+                std::cerr << "warning: up to " << pchg.max_changes << " palette changes per line; the PCHG specification "
+                          << "advises at most " << aic::kPchgPolicyMaxChanges << " and says most viewers cannot show more. "
+                          << "A program that sets the colors itself (not through the system Copper lists) is needed.\n";
+            if (pchg.odd_laced_line_changes > 0)
+                std::cerr << "warning: the picture is interlaced and changes its palette on " << pchg.odd_laced_line_changes
+                          << " odd lines; PCHG only allows changes on even lines there. A program needs one Copper list "
+                          << "per field to show it as it is meant.\n";
+        }
+        return 0;
     }
 
     if (input_path.empty() || output_path.empty()) {

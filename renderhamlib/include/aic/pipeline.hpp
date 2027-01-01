@@ -15,14 +15,59 @@
 #include "aic/color_correction.hpp"
 #include "aic/crop.hpp"
 #include "aic/ham6_encoder.hpp"
+#include "aic/hires_frame.hpp"
 #include "aic/limits.hpp"
+#include "aic/ilbm_writer.hpp"
 #include "aic/quality_metrics.hpp"
 #include "aic/transform.hpp"
 #include "aic/resize.hpp"
 
 namespace aic {
 
+// What the picture is converted into.
+enum class DisplayMode {
+    Ham6,             // the HAM6 picture, as an IFF ILBM file
+    // EXPERIMENTAL, both of these: the result is a HiresFrame and a preview. They need a width of 640.
+    //
+    // Dynamic HiRes: 640 pixels wide, a palette of 16 colours of its own in every line. convert()
+    // saves it as an IFF ILBM with a PCHG chunk (write_hires_pchg_ilbm).
+    DynamicHires,
+    // More than 16 colours per line in HiRes without HAM (see hires_frame.hpp): register 0 the same
+    // in every line, lines of 3 bitplanes with a reload every 32 pixels, and four attached sprites.
+    // convert() saves it as an IFF ILBM with extension chunks (write_hires_ilbm in hires_ilbm.hpp,
+    // docs/hires-multicolor-format.md); only a program that knows the chunks shows it as meant.
+    HiresMulticolor,
+};
+
+// The modes whose result is a HiresFrame.
+inline bool is_hires_mode(DisplayMode m) { return m == DisplayMode::DynamicHires || m == DisplayMode::HiresMulticolor; }
+
 struct ConversionOptions {
+    DisplayMode display_mode = DisplayMode::Ham6;
+
+    // DisplayMode::DynamicHires only: keep the palettes within what the PCHG file format allows, so
+    // that a viewer that follows its specification can show the saved picture: at most
+    // kPchgPolicyMaxChanges (7) registers change from one line to the next and, in an interlaced
+    // picture, two lines in a row share a palette (changes on even lines only). The preview shows
+    // the result; it costs some quality.
+    bool strict_pchg = false;
+
+    // DisplayMode::HiresMulticolor only: use the four sprites per band (needs a picture of at least
+    // 8 lines, 16 interlaced). Off only to compare.
+    bool hires_sprites = true;
+
+    // Both hires modes: rounds of the optimiser (hires_optimizer.hpp) that improve the frame as a whole
+    // after the encoder; 0 = none. The picture is judged after a blur (hires_blur_sigma, in pixels) plus a
+    // share of the plain per-pixel error (hires_detail): together they decide how much the picture is
+    // dithered. A small blur and a large detail weight give a sharp picture with little dither noise, a
+    // larger blur and a small detail weight dither more, which suits a CRT. aic/hires_look.hpp has three
+    // ready-made pairs ("sharp", "flat panel", "crt") and a number that runs between them. Both values
+    // do nothing without the optimiser, and with it the ditherer (ditherer_name, dither_strength) only
+    // chooses where the optimiser starts; the result hardly depends on it.
+    int hires_optimize_passes = 4;
+    float hires_blur_sigma = 0.5f;
+    float hires_detail = 2.0f;
+
     // Applied first, before any scaling, if set.
     std::optional<CropSpec> crop;
 
@@ -165,8 +210,10 @@ struct ConversionOptions {
 struct PreviewResult {
     bool success = false;
     std::string error_message;
-    HAM6Frame frame;
-    Image decoded;  // decode_ham6(frame) - what the Amiga will actually show
+    HAM6Frame frame;  // empty in the hires modes
+    HiresFrame hires_frame;  // only in the hires modes
+    HiresStats hires_stats;  // dito
+    Image decoded;  // decode_ham6(frame) (decode_hires(hires_frame)) - what the Amiga will actually show
     Image canvas;   // what the encoder was given (the reference for mean_oklab_error); empty unless options.keep_canvas
     double mean_oklab_error = 0.0;
     QualityMetrics metrics;  // valid only if options.quality_metrics
@@ -184,6 +231,8 @@ struct ConversionResult {
     QualityMetrics metrics;         // valid only if options.quality_metrics
     bool lace = false;              // the actual LACE decision that was written (auto or override)
     Palette palette;                // the palette this conversion actually used (quantized or locked)
+    PchgInfo pchg;                  // DisplayMode::DynamicHires only: what the PCHG chunk holds
+    HiresStats hires_stats;         // the hires modes: colour counts
 };
 
 // Checks the options against aic::limits (sizes, ranges, NaN). Returns an

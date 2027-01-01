@@ -25,7 +25,7 @@ add_subdirectory(tools/renderham)
 
 option(AIC_BUILD_GUI "Build the wxWidgets GUI (renderHAMgui)" ON)
 if (AIC_BUILD_GUI)
-    find_package(wxWidgets QUIET COMPONENTS core base)
+    find_package(wxWidgets QUIET COMPONENTS core base adv)  # adv: wxHyperlinkCtrl (About dialog) is in wxAdv in wxWidgets 3.0
     if (wxWidgets_FOUND)
         add_subdirectory(tools/renderhamgui)
     else()

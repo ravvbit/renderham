@@ -11,6 +11,11 @@ add_library(renderhamlib STATIC
     src/canvas_mapping.cpp
     src/ham6_encoder.cpp
     src/ham_maps.cpp
+    src/hires_frame.cpp
+    src/hires_look.cpp
+    src/hires_ilbm.cpp
+    src/hires_encoder.cpp
+    src/hires_optimizer.cpp
     src/quality_metrics.cpp
     src/quality_profile.cpp
     src/iff_common.cpp

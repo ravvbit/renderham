@@ -21,6 +21,31 @@ The stb libraries are available under **your choice of** the MIT License or the 
 included here unmodified. Their MIT copyright line is
 `Copyright (c) 2017 Sean Barrett`.
 
+## Ideas and measurements taken over
+
+### Amiga_OCS_tests (experimental hires multicolor mode)
+
+The experimental mode `hires-multicolor` (`aic/hires_frame.hpp`, `aic/hires_encoder.hpp`,
+`aic/hires_optimizer.hpp`) is based on the way [Amiga_OCS_tests](https://github.com/MacGyver4B/Amiga_OCS_tests)
+by natas ([MacGyver4B](https://github.com/MacGyver4B)) shows more than 16 colours per line in HiRes on an OCS
+Amiga: one colour table per line, colour registers reloaded by the copper in the middle of a line, and four
+attached sprites. The hardware figures (colour clocks, slot positions, sprite bands) come from there, and so does
+the idea of the optimiser (a direct binary search that changes one pixel at a time). The published source and
+result pictures of that project were also used as a measuring reference for the "look" of the optimiser
+(`docs/hires-multicolor.md`, "The look"). The project is licensed under the MIT License,
+`Copyright (c) 2026 natas`. renderHAM names it in the README ("Credits") and in the About dialog of the GUI.
+
+No source code and no pictures of that project are included; the encoder and the optimiser here are written anew.
+Where code is ported later, the file will say so and keep that copyright line.
+
+### PCHG chunk (Dynamic HiRes file output)
+
+`write_hires_pchg_ilbm()` (`aic/ilbm_writer.hpp`) writes the PCHG chunk (line by line palette
+changes in an IFF ILBM) as described in Sebastiano Vigna's specification, `PCHG.guide`, distributed
+with `pchglib`. Only the file format is implemented, from that description; no code from `pchglib`
+or from any other PCHG reader or writer is included. The numeric values of the flags are as other
+readers define them (checked in the KDE `kimageformats` header, which was only read, not copied).
+
 ## Used but not included
 
 ### wxWidgets (GUI only)
