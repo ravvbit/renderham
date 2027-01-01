@@ -106,6 +106,12 @@ jobs:
         run: cmake --build build -j"$(nproc)"
 
       - name: Test
+        # The fingerprints of the HAM6 files (tests/test_ham6_unchanged.cpp) are checked here and nowhere else: they hold
+        # on this runner image (Ubuntu 24.04), and differ in the last bit of a float on the newer toolchains of
+        # Fedora and Arch, so the other jobs and a user's `ctest` leave them out. If this step turns red after a
+        # runner image update and the HAM6 code did not change, make the fingerprints again (see the test's header).
+        env:
+          RENDERHAM_HAM6_FINGERPRINTS: "1"
         run: ctest --test-dir build --output-on-failure
 
   # The Debian package and the AppImage are built on Ubuntu 22.04 (in a container on the runner), so

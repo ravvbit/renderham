@@ -42,7 +42,7 @@ All notable changes to this project are documented here. The format follows
 - A test that keeps HAM6 as it was (`tests/test_ham6_unchanged.cpp`): the HiRes settings do nothing to a HAM6 file
   (on every platform), and with `RENDERHAM_HAM6_FINGERPRINTS=1` on Linux x86-64 the files of 14 conversions are the
   ones `main` made before the HiRes modes existed (they hold on Ubuntu and Debian; the last bit of a float result
-  differs with newer toolchains, so this is not checked by default).
+  differs with newer toolchains, so this is not checked by default; the CI job "Build and test" on Ubuntu 24.04 sets it).
 - **EXPERIMENTAL**: `write_hires_ilbm()` and `read_hires_ilbm()` in the library store a hires multicolor (or Dynamic
   HiRes) picture, with its reloads in the middle of a line and its sprites, as an IFF ILBM with extension chunks
   (`HMCH`, `HMLN`, `HMSB`, `HMSP`): the bitplanes hold the register each pixel uses, so a viewer that does not know the

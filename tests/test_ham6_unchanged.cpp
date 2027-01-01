@@ -15,6 +15,7 @@
 //     somewhere would fail the test without HAM6 having changed. A test that breaks for the people who package
 //     the program is worse than none, so it is a check for whoever touches the pipeline:
 //         RENDERHAM_HAM6_FINGERPRINTS=1 ctest -R ham6_unchanged --output-on-failure
+//     The CI job "check" (ubuntu-24.04) sets it, so a change of HAM6 output there turns the build red.
 //
 // To make the fingerprints again (from a checkout of main, which has no hires_* fields: the test then leaves
 // layer 1 out): RENDERHAM_PRINT_HASHES=1 ./test_ham6_unchanged
