@@ -2,6 +2,7 @@ renderHAM for macOS
 ===================
 
 renderHAM turns photos into Amiga HAM6 pictures (IFF ILBM) and Ken Burns style IFF animations.
+Two experimental HiRes modes (Dynamic HiRes and hires multicolor) are there as well.
 
 Install
 -------

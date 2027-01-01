@@ -81,6 +81,16 @@ All notable changes to this project are documented here. The format follows
   factor (the box has the target's ratio). It works with the spinners (they step by the target's width and
   height), typed values and the rubber band, and follows a change of the target resolution. The unit is
   pixels while it is on. Not saved with the settings, like the other crop controls.
+- **Credits**: the README has a section "Credits" naming **natas (MacGyver4B)** and
+  [Amiga_OCS_tests](https://github.com/MacGyver4B/Amiga_OCS_tests), the reference of the hires multicolor mode
+  (idea, hardware figures, idea of the optimiser, published pictures as a measuring reference; no code or pictures
+  are included), and the GUI's About dialog names it and links to it (German translation added).
+  `THIRD_PARTY_NOTICES.md` says the same.
+- **Documentation**: the README describes the HiRes modes (a section "HiRes modes (experimental)", the options in the
+  command line table, a note in "Good to know"); the descriptions in the packages (AppStream, Debian, the Windows
+  and macOS READMEs) and the About dialog mention them. **The window screenshots of the README and the AppStream
+  metadata are still those of 0.2.0** and do not show the mode choice, the look slider or the structure map; the
+  README says so. The status lines of the hires documents say "experimental" instead of naming a branch.
 
 ### Fixed
 

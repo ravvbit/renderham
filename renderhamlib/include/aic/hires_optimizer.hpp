@@ -3,7 +3,7 @@
 #pragma once
 // aic/hires_optimizer.hpp
 //
-// EXPERIMENTAL (branch feature/hires-multicolor): improves a HiresFrame after the encoder has made it,
+// EXPERIMENTAL: improves a HiresFrame after the encoder has made it,
 // by direct binary search on what the eye makes of the picture. The encoder chooses line by line; this
 // looks at the picture as a whole. What it minimises is the blurred error
 //

@@ -3,7 +3,7 @@
 #pragma once
 // aic/hires_ilbm.hpp
 //
-// EXPERIMENTAL (branch feature/hires-multicolor): a HiresFrame (hires multicolor or Dynamic HiRes, see
+// EXPERIMENTAL: a HiresFrame (hires multicolor or Dynamic HiRes, see
 // hires_frame.hpp) as an IFF ILBM file and back. The layout is described in docs/hires-multicolor-format.md:
 //
 //   FORM ILBM

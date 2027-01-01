@@ -7,6 +7,8 @@ Copyright (c) 2026 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under
 
 **Turn photos into Amiga HAM6 pictures** – as real IFF/ILBM files, and as Ken Burns-style IFF animations.
 
+And, experimentally, into two HiRes pictures without HAM: **Dynamic HiRes** and **hires multicolor**.
+
 **[Download the latest release](https://github.com/ravvbit/renderham/releases/latest)** for Windows, macOS and Linux, or see
 [Building and installing](#3-building-and-installing) for all the ways to get it.
 
@@ -34,6 +36,10 @@ renderHAM takes an ordinary image (PNG, JPEG, BMP, TGA, GIF, PSD, PPM, PGM) and 
 Amiga computer can display natively: an **IFF ILBM picture in HAM6 mode**. If you give it
 several crop windows over one image, it can also generate a smooth pan-and-zoom animation
 (the "Ken Burns effect") as a series of pictures or as a single Amiga **IFF ANIM** file.
+
+Besides HAM6 there are two **experimental HiRes modes** (640 pixels wide, no HAM) that show far more than 16
+colors per line on an OCS Amiga by changing the colors while the picture is drawn: **Dynamic HiRes** and
+**hires multicolor**. They are described under [HiRes modes (experimental)](#hires-modes-experimental).
 
 It comes as three parts that share the same code:
 
@@ -179,6 +185,37 @@ left neighbor. In the error map brighter means a larger difference to the origin
 
 ![A photo, its HAM6 result, the map of the HAM operations and the error map](docs/images/example-maps.png)
 
+### HiRes modes (experimental)
+
+Besides HAM6 there are two ways to show more than 16 colors in HiRes (640 pixels wide) on an OCS Amiga without HAM.
+Both are done by the copper while the picture is drawn. Choose one with `--mode` on the command line or with the
+mode choice in the GUI's toolbar.
+
+* **Dynamic HiRes** (`--mode dynamic-hires`): every line has its own 16 of the 4096 colors. Saved with `-o` as an
+  IFF ILBM with a PCHG chunk (palette changes line by line), also interlaced. It goes beyond the 7 changes per line
+  that the PCHG specification advises, and the tool says so; `--strict-pchg` keeps to the specification.
+* **Hires multicolor** (`--mode hires-multicolor`), after the idea of
+  [Amiga_OCS_tests](https://github.com/MacGyver4B/Amiga_OCS_tests) by natas (see [Credits](#credits)): colors of
+  the lines as in Dynamic HiRes, but where it lowers the error a line is drawn with 3 bitplanes and one color
+  register reloaded every 32 pixels (up to 28 colors in a line), and four attached sprites per band of 8 raster
+  lines add 15 more colors where the picture needs them most (`--no-sprites` leaves them out). Saved with `-o` as an
+  IFF ILBM with extension chunks of its own; only a program written for them shows it as meant, and there is no
+  player yet.
+
+An **optimiser** improves either picture after the encoder (a direct binary search on the error after a small
+blur). `--optimize n` sets the rounds (default 4, 0 = off) and `--look sharp|flat|crt` (or a number from 0 to 2, or
+`--blur` and `--detail`) how much it dithers: `sharp` is the default, `flat` is after the flat-panel version of the
+reference converter, `crt` for a tube that blends the dither noise. In the GUI the dithering list of these modes
+starts with *Optimised*, and a look slider (Sharp, Flat panel, CRT) takes the place of the strength; *Expert
+settings* shows blur and detail. The result view offers the picture as the Amiga will show it and a *Structure map*;
+an IFF file saved in a hires mode can be opened again to look at it. There is no animation in these modes.
+
+**Not verified on an Amiga:** the modes follow the hardware figures of the reference, which is itself verified in
+emulators only, and no test of a file of them on real hardware or in an emulator is documented yet. The options, the file
+format of hires multicolor and the saved settings may still change. What it is, how well it works and the measured
+figures: [`docs/hires-multicolor.md`](docs/hires-multicolor.md), the format:
+[`docs/hires-multicolor-format.md`](docs/hires-multicolor-format.md), the GUI: [`docs/hires-gui.md`](docs/hires-gui.md).
+
 ### Animation (GUI)
 
 Tick **Enable animation**, give the crop box several **keyframes**, and renderHAM interpolates the
@@ -195,6 +232,13 @@ does not make the pattern flicker (`--anchor-dither` gives the CLI the same beha
 render pan frames with `--crop` from a script).
 
 ### The GUI at a glance
+
+> [!NOTE]
+> The three window screenshots below (macOS, Windows, Linux Mint) show renderHAMgui 0.2.0, before the HiRes modes
+> came. They do not show the mode choice in the toolbar, the look slider and the *Expert settings* of the HiRes modes,
+> the *Structure map* view or the changed About dialog; the rest of the window looks as pictured. New screenshots
+> will follow. (The CI builds of Windows and macOS take screenshots of the current window; they are kept as
+> workflow artifacts of each run.)
 
 ![renderHAMgui on macOS in dark mode: the source photo on the left, the HAM6 preview on the right, the settings below](docs/images/gui-macos.png)
 
@@ -251,6 +295,7 @@ three in dark mode (see *Dark mode* in the list above); click a picture for the 
 renderHAM -i photo.jpg -o photo.iff
 renderHAM -i photo.jpg -o photo.iff --dither bayer --fit fill --preview preview.png
 renderHAM -i photo.jpg -o photo.iff --crop 50%x50%+25%+25% --width 352 --height 280 --lookahead 3
+renderHAM -i photo.jpg -o photo.iff --mode hires-multicolor --look flat   # experimental, 640x480
 renderHAM --list-dithers          # also: --list-quantizers, --list-color-focus, --list-profiles
 renderHAM --help
 ```
@@ -277,6 +322,8 @@ The most useful options (see `--help` for all of them):
 | `--load-palette`, `--save-palette`, `--fix-color0` | Palette control; the format follows the extension (`.iff`, `.pal`, `.gpl`) when saving and the content when loading | – |
 | `--preview`, `--ham-map`, `--error-map` | Also write PNG previews/maps | – |
 | `--no-compress`, `--lace`, `--no-lace` | Output file options | RLE on, lace automatic |
+| `--mode` | `ham6`, or the experimental `dynamic-hires` and `hires-multicolor` (640 wide; see [HiRes modes](#hires-modes-experimental)) | `ham6` |
+| `--optimize`, `--look`, `--blur`, `--detail`, `--strict-pchg`, `--no-sprites` | HiRes modes only: optimiser rounds and look, PCHG limits, sprites off | 4 rounds, `sharp` |
 
 ### Using the library
 
@@ -307,10 +354,10 @@ a viewer needs to show source and result in step.
 
 ### Good to know
 
-* Classic full-picture **HAM6** is what the tool is for – no HAM8 or Sliced HAM. Dynamic HiRes and hires multicolor
-  (640 wide, no HAM) are **experimental**, in the command line tool (`--mode`) and in the GUI (the choice in the
-  toolbar); see `docs/hires-multicolor.md`. A picture in hires multicolor is stored in a format of its own that
-  only a program written for it shows as meant.
+* Classic full-picture **HAM6** is the main thing the tool does – no HAM8 or Sliced HAM. Dynamic HiRes and hires
+  multicolor (640 wide, no HAM) are **experimental**, in the command line tool (`--mode`) and in the GUI (the choice in
+  the toolbar); see [HiRes modes (experimental)](#hires-modes-experimental). A picture in hires multicolor is stored in a
+  format of its own that only a program written for it shows as meant.
 * The files are standard IFF ILBM, but **no test on real Amiga hardware or in an Amiga emulator
   is documented yet**. The output is verified with an independent decoder and with netpbm's
   `ilbmtoppm` (see [Testing](#testing)).

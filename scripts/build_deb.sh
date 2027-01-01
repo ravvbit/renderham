@@ -197,7 +197,8 @@ $HOMEPAGE_LINE
 Description: Amiga HAM6 image and animation converter
  renderHAM converts photos and other images into Amiga HAM6 IFF/ILBM files,
  with palette control, dithering, cropping, and a Ken Burns-style animation
- preview and export (IFF ANIM).
+ preview and export (IFF ANIM). Two experimental HiRes modes without HAM,
+ Dynamic HiRes and hires multicolor, show more than 16 colors per line.
  .
  Contains the command-line tool renderHAM and the wxWidgets GUI renderHAMgui
  (with a German translation).

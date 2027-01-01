@@ -3,7 +3,7 @@
 #pragma once
 // aic/hires_frame.hpp
 //
-// EXPERIMENTAL (branch feature/hires-multicolor): the result of the "Dynamic HiRes" and the "hires
+// EXPERIMENTAL: the result of the "Dynamic HiRes" and the "hires
 // multicolor" modes, ways to show more than 16 colours in a picture (and, in the second, more than
 // 16 per line) in the HiRes resolution of an OCS Amiga without HAM. The
 // idea and the hardware numbers come from https://github.com/MacGyver4B/Amiga_OCS_tests (MIT, see

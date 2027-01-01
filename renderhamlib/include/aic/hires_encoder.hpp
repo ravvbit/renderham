@@ -3,7 +3,7 @@
 #pragma once
 // aic/hires_encoder.hpp
 //
-// EXPERIMENTAL (branch feature/hires-multicolor): converts a canvas into a HiresFrame, see
+// EXPERIMENTAL: converts a canvas into a HiresFrame, see
 // hires_frame.hpp for the idea and the data. Step by step:
 //   1. Per line, 16 colours (or 15 plus the common background colour, see common_background) are
 //      fitted to the pixels of that line and the few lines around it (weighted k-means in OKLab,

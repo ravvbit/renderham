@@ -1,6 +1,6 @@
 # Hires modes in the GUI
 
-Status: **both steps are built on the branch `feature/hires-multicolor`: step 1 (conversion in the GUI, items 1 to 6
+Status: **both steps are built: step 1 (conversion in the GUI, items 1 to 6
 and 8) and step 2 (opening a saved file, item 7).** The document began as a draft and now also records where the
 built version differs from it ("As built" below). The numbers are measured.
 

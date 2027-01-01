@@ -18,7 +18,8 @@
     <p>
       renderHAM converts photos and other images into Amiga HAM6 IFF/ILBM files, with palette
       control, dithering, cropping and a Ken Burns-style pan-and-zoom animation preview and
-      export (IFF ANIM).
+      export (IFF ANIM). Two experimental HiRes modes without HAM, Dynamic HiRes and hires
+      multicolor, show more than 16 colors per line.
     </p>
     <p>
       The package contains the graphical application renderHAMgui and the command-line tool

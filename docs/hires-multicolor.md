@@ -1,7 +1,8 @@
 # Hires modes: Dynamic HiRes and hires multicolor (experimental)
 
-Status: **experiment on the branch `feature/hires-multicolor`**. Both modes can be previewed and saved, but there
-is no player yet; nothing here is released, and the option names and data structures may still change.
+Status: **experimental.** Both modes can be previewed, saved and opened again, in the command line tool and in the
+GUI, but there is no player yet; the option names, the file format of hires multicolor and the data structures may
+still change. No test on an Amiga, real or emulated, is documented yet.
 
 ## The idea
 
@@ -58,7 +59,7 @@ The sprites (step 3) help on bergsee and are about even on coupe: the mean error
 little higher on coupe. Without interlace (256 lines) they gain +0.012 SSIM on bergsee and lose 0.006 on coupe.
 A band's free line costs quality too (see below). One run per picture and setting, not a statement for all pictures.
 
-## What this branch does
+## What there is
 
 | Step | State |
 |---|---|

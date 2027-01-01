@@ -1,9 +1,9 @@
 # Storing hires multicolor: IFF ILBM with extension chunks
 
-Status: **experiment on the branch `feature/hires-multicolor`.** The library can write and read the files
+Status: **experimental.** The library can write and read the files
 (`write_hires_ilbm()`, `read_hires_ilbm()` in `aic/hires_ilbm.hpp`, tests in `tests/test_hires.cpp`); `convert()` and
-`renderHAM --mode hires-multicolor -o` write them, the GUI does not use them yet. Nothing is released, and the layout may still change
-(there is a version number for that). The sizes and viewer figures below were measured on the two test
+`renderHAM --mode hires-multicolor -o` write them, and the GUI saves them and opens them again. The layout may still
+change (there is a version number for that). The sizes and viewer figures below were measured on the two test
 pictures of Amiga_OCS_tests.
 
 ## What has to be stored

@@ -3,7 +3,7 @@
 #pragma once
 // aic/hires_look.hpp
 //
-// EXPERIMENTAL (branch feature/hires-multicolor): the "look" of the hires modes, one number that sets the two
+// EXPERIMENTAL: the "look" of the hires modes, one number that sets the two
 // values of the optimiser (hires_optimizer.hpp) that decide how much the picture is dithered:
 //
 //   blur sigma   how far the optimiser looks around a pixel (ConversionOptions::hires_blur_sigma, pixels)
