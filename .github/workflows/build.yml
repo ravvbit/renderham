@@ -23,9 +23,10 @@
 # rolling distributions change under us, and the draft release is reviewed by a person anyway.
 #
 # Windows: MinGW-w64 from MSYS2 (UCRT64); the ZIP carries the DLLs the programs need. It is built with
-# MSYS2's wxWidgets 3.3 because wxWidgets 3.2 has no dark mode on Windows (see main.cpp). The
-# GUI is started with the light and the dark setting of Windows, and with a setting changed while it
-# runs; the macOS job starts it light and dark, too. The screenshots are workflow artifacts.
+# MSYS2's wxWidgets 3.4 (3.3 or newer will do; the package wxwidgets3.3-msw is no longer there) because
+# wxWidgets 3.2 has no dark mode on Windows (see main.cpp). The GUI is started with the light and the dark
+# setting of Windows, and with a setting changed while it runs; the macOS job starts it light and dark, too.
+# The screenshots are workflow artifacts.
 #
 # macOS: the job runs on GitHub's last Intel runner image, so the tests run the Intel part of the
 # programs; the Apple Silicon part is compiled and linked but not run. (GitHub did not give this
@@ -495,7 +496,7 @@ jobs:
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-gettext-tools
-            mingw-w64-ucrt-x86_64-wxwidgets3.3-msw
+            mingw-w64-ucrt-x86_64-wxwidgets3.4-msw
 
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release

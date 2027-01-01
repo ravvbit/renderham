@@ -62,6 +62,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Windows build**: the workflow and the build instructions name `mingw-w64-ucrt-x86_64-wxwidgets3.4-msw`.
+  MSYS2 no longer has `wxwidgets3.3-msw` (it offers 3.4 now), so installing it failed with "target not found"
+  and the Windows job was red from 29 December 2026 on. The dark mode is the same (wxWidgets 3.3 and newer).
 - **GUI**: the window can no longer be made narrower than the settings below the pictures are wide
   (910 px in English, 934 px in German). Before, the right-hand column of the settings was cut off and could
   not be reached, for example after maximizing the window and restoring it, or with a window size saved by an
