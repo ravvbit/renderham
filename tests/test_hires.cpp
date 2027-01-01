@@ -2105,6 +2105,108 @@ void test_pipeline() {
     check(!br.success && br.error_message.find("failed to write") != std::string::npos, "an unwritable path is reported");
 }
 
+// ---- the look (hires_look.hpp) and the detail weight ----
+
+void test_look_and_detail() {
+    std::printf("look and detail\n");
+    const ConversionOptions defaults;
+
+    // the stations
+    const std::vector<HiresLookInfo>& looks = hires_looks();
+    check(looks.size() == 3 && looks[0].look == kHiresLookSharp && looks[1].look == kHiresLookFlatPanel && looks[2].look == kHiresLookCrt &&
+              kHiresLookMax == kHiresLookCrt,
+          "three stations, at 0, 1 and 2");
+    check(std::string(looks[0].key) == "sharp" && std::string(looks[1].key) == "flat" && std::string(looks[2].key) == "crt", "their keys are sharp, flat, crt");
+    check(looks[0].blur_sigma == defaults.hires_blur_sigma && looks[0].detail == defaults.hires_detail,
+          "sharp is the default of ConversionOptions, so an untouched conversion is the sharp look");
+    for (const HiresLookInfo& l : looks) {
+        const HiresLookValues v = hires_look_values(l.look);
+        check(v.blur_sigma == l.blur_sigma && v.detail == l.detail, std::string(l.key) + ": the values at its place are exactly its own");
+        check(find_hires_look(l.key) == &l, std::string(l.key) + ": found by its key");
+        check(l.blur_sigma >= 0.f && l.blur_sigma <= 5.f && l.detail >= 0.f && l.detail <= 100.f, std::string(l.key) + ": inside what --blur and --detail accept");
+    }
+    check(find_hires_look("") == nullptr && find_hires_look("Flat") == nullptr && find_hires_look("lcd") == nullptr, "an unknown or differently spelled key is not found");
+    // the way between: more blur, less detail weight, never the other way round; linear blur, geometric detail
+    {
+        bool blur_rises = true, detail_falls = true;
+        float prev_blur = -1.f, prev_detail = 1e9f;
+        for (int i = 0; i <= 200; ++i) {
+            const HiresLookValues v = hires_look_values(i / 100.f);
+            if (v.blur_sigma < prev_blur) blur_rises = false;
+            if (v.detail > prev_detail) detail_falls = false;
+            prev_blur = v.blur_sigma;
+            prev_detail = v.detail;
+        }
+        check(blur_rises && detail_falls, "from sharp to CRT the blur never falls and the detail weight never rises");
+        const HiresLookValues mid = hires_look_values(1.5f);
+        check(std::fabs(mid.blur_sigma - (looks[1].blur_sigma + looks[2].blur_sigma) / 2.f) < 1e-6f &&
+                  std::fabs(mid.detail - std::sqrt(looks[1].detail * looks[2].detail)) < 1e-5f,
+              "half way between flat and CRT: the mean of the blurs, the geometric mean of the detail weights");
+    }
+    {
+        const HiresLookValues below = hires_look_values(-3.f), above = hires_look_values(9.f), nan = hires_look_values(std::nanf(""));
+        check(below.blur_sigma == looks[0].blur_sigma && below.detail == looks[0].detail && above.blur_sigma == looks[2].blur_sigma &&
+                  above.detail == looks[2].detail && nan.blur_sigma == looks[0].blur_sigma && nan.detail == looks[0].detail,
+              "a look outside the scale (or NaN) counts as the nearest end, NaN as sharp");
+    }
+
+    // the profiles carry the number of optimiser rounds of the hires modes
+    {
+        const auto& profiles = quality_profiles();
+        check(profiles[0].hires_optimize_passes == 2 && profiles[1].hires_optimize_passes == 4 && profiles[2].hires_optimize_passes == 8,
+              "fast, standard, best are 2, 4 and 8 rounds");
+        check(quality_profile(QualityProfile::Standard).hires_optimize_passes == defaults.hires_optimize_passes, "standard is the default number of rounds");
+        ConversionOptions o;
+        apply_quality_profile(quality_profile(QualityProfile::Best), &o);
+        check(o.hires_optimize_passes == 8, "applying a profile sets the rounds");
+        check(matching_quality_profile(o) == QualityProfile::Best, "and the profile is still recognised");
+        o.hires_optimize_passes = 3;
+        check(matching_quality_profile(o) == QualityProfile::Best, "the rounds do not take part in recognising a profile (HAM6 has none)");
+    }
+
+    // the detail weight reaches the optimiser, and only with the optimiser
+    const Image cells = cells_picture(640, 64);
+    ConversionPipeline pipeline;
+    ConversionOptions o;
+    o.display_mode = DisplayMode::HiresMulticolor;
+    o.target_width = 640;
+    o.target_height = 64;
+    o.fit_mode = FitMode::Stretch;
+    o.hires_blur_sigma = 1.0f;
+    o.hires_detail = 2.0f;
+    const PreviewResult strict_detail = pipeline.preview_source(cells, o);
+    o.hires_detail = 0.2f;
+    const PreviewResult loose_detail = pipeline.preview_source(cells, o);
+    check(strict_detail.success && loose_detail.success && hires_frame_problems(loose_detail.hires_frame).empty(), "both detail weights give a valid frame");
+    check(strict_detail.decoded.width() == loose_detail.decoded.width() && strict_detail.hires_frame.pixels != loose_detail.hires_frame.pixels,
+          "a different detail weight gives a different picture");
+    check(loose_detail.mean_oklab_error > strict_detail.mean_oklab_error,
+          "a small detail weight dithers more: the error of the single pixels is larger (" + std::to_string(loose_detail.mean_oklab_error) + " against " +
+              std::to_string(strict_detail.mean_oklab_error) + ")");
+    o.hires_optimize_passes = 0;
+    const PreviewResult off_a = pipeline.preview_source(cells, o);
+    o.hires_detail = 5.0f;
+    o.hires_blur_sigma = 2.0f;
+    const PreviewResult off_b = pipeline.preview_source(cells, o);
+    check(off_a.success && off_b.success && off_a.hires_frame.pixels == off_b.hires_frame.pixels && off_a.hires_frame.lines.size() == off_b.hires_frame.lines.size(),
+          "without the optimiser neither the blur nor the detail weight changes anything");
+
+    // the same numbers through the look: the default conversion is the sharp look
+    {
+        ConversionOptions a;
+        a.display_mode = DisplayMode::HiresMulticolor;
+        a.target_width = 640;
+        a.target_height = 64;
+        a.fit_mode = FitMode::Stretch;
+        ConversionOptions b = a;
+        const HiresLookValues sharp = hires_look_values(kHiresLookSharp);
+        b.hires_blur_sigma = sharp.blur_sigma;
+        b.hires_detail = sharp.detail;
+        check(pipeline.preview_source(cells, a).hires_frame.pixels == pipeline.preview_source(cells, b).hires_frame.pixels,
+              "the sharp look gives the picture of an untouched conversion");
+    }
+}
+
 int run(const std::string& args, std::string* output) {
     std::string cmd = std::string("\"") + RENDERHAM_CLI + "\" " + args + " 2>&1";
 #ifdef _WIN32
@@ -2144,6 +2246,63 @@ void test_cli() {
     check(rc == 0 && out.find("colors per line") != std::string::npos, "--optimize 2 --blur 1.0 are accepted");
     rc = run("--mode hires-multicolor -i \"" + in + "\" --preview \"" + preview + "\" --blur 9", &out);
     check(rc == 1, "--blur 9 is refused");
+    {
+        const std::string base = "--mode hires-multicolor -i \"" + in + "\" --preview \"" + preview + "\" --height 64 --fit stretch ";
+        rc = run(base, &out);
+        check(rc == 0 && out.find("optimiser: 4 rounds, blur 0.5, detail 2") != std::string::npos, "the status line names the optimiser and its two values");
+        rc = run(base + "--optimize 0", &out);
+        check(rc == 0 && out.find("dither=floyd-steinberg") != std::string::npos && out.find("optimiser:") == std::string::npos,
+              "without the optimiser it names the ditherer instead");
+        rc = run(base + "--look flat", &out);
+        check(rc == 0 && out.find("blur 0.5, detail 0.3") != std::string::npos, "--look flat: blur 0.5, detail 0.3");
+        rc = run(base + "--look crt", &out);
+        check(rc == 0 && out.find("blur 1, detail 0.2") != std::string::npos, "--look crt: blur 1, detail 0.2");
+        rc = run(base + "--look sharp", &out);
+        check(rc == 0 && out.find("blur 0.5, detail 2") != std::string::npos, "--look sharp: the defaults");
+        rc = run(base + "--look 1.5", &out);
+        check(rc == 0 && out.find("blur 0.75, detail 0.245") != std::string::npos, "--look 1.5: the way between flat and CRT (" + out.substr(0, 160) + ")");
+        rc = run(base + "--look flat --blur 1.5", &out);
+        check(rc == 0 && out.find("blur 1.5, detail 0.3") != std::string::npos, "--blur given too wins over the look ...");
+        rc = run(base + "--blur 1.5 --look flat", &out);
+        check(rc == 0 && out.find("blur 1.5, detail 0.3") != std::string::npos, "... wherever it stands");
+        rc = run(base + "--detail 1 --look crt", &out);
+        check(rc == 0 && out.find("blur 1, detail 1") != std::string::npos, "--detail given too wins over the look");
+        rc = run(base + "--detail 0.05", &out);
+        check(rc == 0 && out.find("detail 0.05") != std::string::npos, "--detail 0.05 is accepted");
+        rc = run(base + "--profile fast", &out);
+        check(rc == 0 && out.find("optimiser: 2 rounds") != std::string::npos, "--profile fast in a hires mode: 2 rounds");
+        rc = run(base + "--profile best", &out);
+        check(rc == 0 && out.find("optimiser: 8 rounds") != std::string::npos, "--profile best: 8 rounds");
+        rc = run(base + "--optimize 3 --profile best", &out);
+        check(rc == 0 && out.find("optimiser: 3 rounds") != std::string::npos, "--optimize given too wins over the profile, in either order");
+        rc = run(base + "--look sideways", &out);
+        check(rc == 1 && out.find("--look expects") != std::string::npos && out.find("sharp") != std::string::npos && out.find("crt") != std::string::npos,
+              "--look sideways is refused and the looks are named");
+        rc = run(base + "--look 3", &out);
+        check(rc == 1 && out.find("--look expects") != std::string::npos, "--look 3 is refused");
+        rc = run(base + "--look -0.5", &out);
+        check(rc == 1 && out.find("--look expects") != std::string::npos, "--look -0.5 is refused");
+        rc = run(base + "--look 1x", &out);
+        check(rc == 1 && out.find("--look expects") != std::string::npos, "--look 1x is refused");
+        rc = run(base + "--detail -1", &out);
+        check(rc == 1, "--detail -1 is refused");
+        rc = run(base + "--detail 101", &out);
+        check(rc == 1, "--detail 101 is refused");
+        rc = run(base + "--detail nonsense", &out);
+        check(rc == 1, "--detail nonsense is refused");
+
+        // the look and its two values make the same file
+        const std::string fa = std::string(RENDERHAM_TMPDIR) + "/cli_look_a.iff", fb = std::string(RENDERHAM_TMPDIR) + "/cli_look_b.iff";
+        remove_file(fa);
+        remove_file(fb);
+        const std::string src = "--mode hires-multicolor -i \"" + in + "\" --height 64 --fit stretch ";
+        const int ra = run(src + "--look flat -o \"" + fa + "\"", &out);
+        const int rb = run(src + "--blur 0.5 --detail 0.3 -o \"" + fb + "\"", &out);
+        const std::vector<uint8_t> ba = read_bytes(fa), bb = read_bytes(fb);
+        check(ra == 0 && rb == 0 && !ba.empty() && ba == bb, "--look flat makes the file of --blur 0.5 --detail 0.3");
+        remove_file(fa);
+        remove_file(fb);
+    }
     rc = run("--mode hires-multicolor -i \"" + in + "\"", &out);
     check(rc == 1 && out.find("--output or --preview") != std::string::npos, "without --output and --preview it refuses");
     {
@@ -2224,6 +2383,7 @@ int main() {
     test_hires_map();
     test_flat_and_cancel();
     test_pipeline();
+    test_look_and_detail();
     test_cli();
     if (g_failures) {
         std::printf("%d check(s) failed\n", g_failures);

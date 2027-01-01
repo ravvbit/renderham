@@ -177,6 +177,7 @@ PreviewResult ConversionPipeline::preview_source(const Image& source, const Conv
         hires_opts.allow_sprites = hires_opts.allow_planes3 && options.hires_sprites;
         hires_opts.optimize_passes = options.hires_optimize_passes;
         hires_opts.optimize_sigma = options.hires_blur_sigma;
+        hires_opts.optimize_detail = options.hires_detail;
         if (options.strict_pchg) {
             hires_opts.max_changes_per_line = kPchgPolicyMaxChanges;
             hires_opts.line_group = hires_lace ? 2 : 1;

@@ -30,6 +30,16 @@ All notable changes to this project are documented here. The format follows
   `--blur <sigma>` (default 0.5) in the command line tool, `hires_optimize_passes` and `hires_blur_sigma` in
   `ConversionOptions`, `optimize_hires()` in the library. On the two test pictures SSIM rises from 0.84 to 0.93 and
   from 0.74 to 0.88. With `--strict-pchg` the palettes are left alone, so the PCHG limits still hold.
+- **EXPERIMENTAL**: `--look <sharp|flat|crt|0..2>` and `--detail <w>` for both HiRes modes (`hires_detail` in
+  `ConversionOptions`, `aic/hires_look.hpp` in the library). Blur and the weight of the plain per-pixel error
+  together decide how much the optimiser dithers; `--look` sets both: `sharp` (the default, unchanged),
+  `flat` (about the flat-panel version of Amiga_OCS_tests) and `crt` (about its CRT version), with numbers in between.
+  `--blur` or `--detail`, given too, win. `--profile fast|standard|best` sets `--optimize` to 2, 4, 8 in the HiRes
+  modes. `docs/hires-multicolor.md` ("The look") has the figures against the reference. The status line of the HiRes
+  modes names the optimiser and its two values instead of the ditherer, because with the optimiser on the ditherer
+  only chooses where it starts (and without it `--blur`, `--detail` and `--look` do nothing).
+- A test that keeps HAM6 as it was (`tests/test_ham6_unchanged.cpp`): the HiRes settings do nothing to a HAM6 file,
+  and on Linux x86-64 the files of 14 conversions are the ones `main` made before the HiRes modes existed.
 - **EXPERIMENTAL**: `write_hires_ilbm()` and `read_hires_ilbm()` in the library store a hires multicolor (or Dynamic
   HiRes) picture, with its reloads in the middle of a line and its sprites, as an IFF ILBM with extension chunks
   (`HMCH`, `HMLN`, `HMSB`, `HMSP`): the bitplanes hold the register each pixel uses, so a viewer that does not know the
@@ -62,6 +72,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `docs/hires-multicolor.md` gave the figures of the flat-panel version of Amiga_OCS_tests (blurred error 0.0052
+  and 0.0061, SSIM 0.896 and 0.757) as "the reference" without saying so. Its CRT version is now named too.
 - **Windows build**: the workflow and the build instructions name `mingw-w64-ucrt-x86_64-wxwidgets3.4-msw`.
   MSYS2 no longer has `wxwidgets3.3-msw` (it offers 3.4 now), so installing it failed with "target not found"
   and the Windows job was red from 29 December 2026 on. The dark mode is the same (wxWidgets 3.3 and newer).

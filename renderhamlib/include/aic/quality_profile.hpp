@@ -7,7 +7,8 @@
 // quantizer, the number of palette refinement passes and the lookahead of the HAM encoder -
 // so a frontend can offer "Fast / Standard / Best" instead of three separate controls.
 // A profile only sets those four fields of ConversionOptions (quantizer_name,
-// palette_refinement_iterations, lookahead, lookahead_beam); everything else (dithering, size,
+// palette_refinement_iterations, lookahead, lookahead_beam), and the number of optimiser rounds of the hires
+// modes (hires_optimize_passes, which HAM6 does not read); everything else (dithering, size,
 // color correction, ...) is left as it is.
 //
 // The figures behind the choice (320x256, Release build, wall time of a whole run, best of three;
@@ -39,6 +40,10 @@ struct QualityProfileInfo {
     int palette_refinement_iterations;
     int lookahead;
     int lookahead_beam;
+    // The hires modes (EXPERIMENTAL) have no palette quantizer and no lookahead; the profile there is the number
+    // of rounds of the optimiser (ConversionOptions::hires_optimize_passes). Two rounds are nearly as good as eight
+    // (docs/hires-multicolor.md), so fast / standard / best are 2 / 4 / 8.
+    int hires_optimize_passes;
 };
 
 // All profiles, fastest first.
@@ -48,7 +53,7 @@ const std::vector<QualityProfileInfo>& quality_profiles();
 const QualityProfileInfo* find_quality_profile(const std::string& key);
 const QualityProfileInfo& quality_profile(QualityProfile id);
 
-// Sets the four fields of `options` to the profile's values.
+// Sets the four fields of `options` to the profile's values, and hires_optimize_passes, which only the hires modes read.
 void apply_quality_profile(const QualityProfileInfo& profile, ConversionOptions* options);
 
 // The profile whose four settings `options` has exactly, if any (a GUI shows "Custom" otherwise).

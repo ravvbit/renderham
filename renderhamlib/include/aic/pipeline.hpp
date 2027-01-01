@@ -57,10 +57,16 @@ struct ConversionOptions {
     bool hires_sprites = true;
 
     // Both hires modes: rounds of the optimiser (hires_optimizer.hpp) that improve the frame as a whole
-    // after the encoder; 0 = none. hires_blur_sigma is the blur it works for, in pixels: small for a flat
-    // panel (sharp, little dither noise), larger (1.0 and up) for a CRT (more dithering).
+    // after the encoder; 0 = none. The picture is judged after a blur (hires_blur_sigma, in pixels) plus a
+    // share of the plain per-pixel error (hires_detail): together they decide how much the picture is
+    // dithered. A small blur and a large detail weight give a sharp picture with little dither noise, a
+    // larger blur and a small detail weight dither more, which suits a CRT. aic/hires_look.hpp has three
+    // ready-made pairs ("sharp", "flat panel", "crt") and a number that runs between them. Both values
+    // do nothing without the optimiser, and with it the ditherer (ditherer_name, dither_strength) only
+    // chooses where the optimiser starts; the result hardly depends on it.
     int hires_optimize_passes = 4;
     float hires_blur_sigma = 0.5f;
+    float hires_detail = 2.0f;
 
     // Applied first, before any scaling, if set.
     std::optional<CropSpec> crop;

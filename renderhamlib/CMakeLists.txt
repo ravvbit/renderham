@@ -12,6 +12,7 @@ add_library(renderhamlib STATIC
     src/ham6_encoder.cpp
     src/ham_maps.cpp
     src/hires_frame.cpp
+    src/hires_look.cpp
     src/hires_ilbm.cpp
     src/hires_encoder.cpp
     src/hires_optimizer.cpp

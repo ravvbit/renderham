@@ -117,3 +117,14 @@ target_compile_definitions(test_hires PRIVATE
     RENDERHAM_TESTDATA="${CMAKE_SOURCE_DIR}/testdata"
     RENDERHAM_TMPDIR="${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME hires COMMAND test_hires)
+
+# HAM6 stays what it was: the hires settings do nothing to a HAM6 file, and (Linux x86-64) the files of 14
+# conversions are the ones `main` made before the hires modes existed (fingerprints).
+add_executable(test_ham6_unchanged test_ham6_unchanged.cpp)
+aic_link_whole_archive(test_ham6_unchanged renderhamlib)
+target_compile_features(test_ham6_unchanged PRIVATE cxx_std_17)
+target_compile_definitions(test_ham6_unchanged PRIVATE
+    RENDERHAM_HAS_HIRES
+    RENDERHAM_TESTDATA="${CMAKE_SOURCE_DIR}/testdata"
+    RENDERHAM_TMPDIR="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME ham6_unchanged COMMAND test_ham6_unchanged)

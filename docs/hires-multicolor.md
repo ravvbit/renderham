@@ -46,8 +46,9 @@ own quality figures; smaller error is better, larger SSIM is better):
 | bergsee | hires-multicolor with sprites (step 3) | 193 of 480 | 42 / 26.2 | 0.0288 | 0.00693 | 0.852 |
 | coupe | hires-multicolor with sprites (step 3) | 213 of 480 | 39 / 17.4 | 0.0262 | 0.00778 | 0.739 |
 
-The 3-bitplane lines help, but not as much as in Amiga_OCS_tests, whose own converter reaches a blurred error
-of 0.0052 on bergsee and 0.0061 on coupe (SSIM 0.896 and 0.757) when measured the same way. The
+The 3-bitplane lines help, but not as much as in Amiga_OCS_tests, whose own converter reaches, in its flat-panel
+version (`lcd`), a blurred error of 0.0052 on bergsee and 0.0061 on coupe (SSIM 0.896 and 0.757) when measured
+the same way (its CRT version: 0.0044 and 0.0047, SSIM 0.766 and 0.705; see "The look" below). The
 reference optimises the pixels, the line palettes, the reloads and the sprites together; this encoder chooses
 them one after the other, line by line. The optimiser (step 4, below) closes most of that gap for the pixels
 and the palettes.
@@ -177,6 +178,14 @@ palettes are not refined, only the pixels are moved. Everything is deterministic
 |---|---|---|
 | `--optimize <n>` | 4 | number of sweeps, 0 to 100; 0 turns the optimiser off. Two are nearly as good as eight |
 | `--blur <sigma>` | 0.5 | width of the Gaussian in pixels (0 to 5); vertically half of it without interlace. Larger values dither more and look smoother on a CRT, but the picture gets grainier and loses structure on an LCD |
+| `--detail <w>` | 2 | weight of the plain per-pixel error next to the blurred one (0 to 100): large = little dithering, a sharp picture, small (0.1 to 0.3) = more dithering |
+| `--look <name or 0..2>` | sharp | sets `--blur` and `--detail` together, see "The look"; either of the two, given too, wins |
+
+Without the optimiser (`--optimize 0`) `--blur`, `--detail` and `--look` do nothing. With it, the ditherer
+(`--dither`, `--dither-strength`) only chooses where the search starts: the result hardly depends on it (bergsee,
+640x256, Floyd-Steinberg against no dither: 4 % of the pixels differ with the optimiser, 32 % without it, and the
+mean error is 0.02236 in both cases). It is the blur and the detail weight that decide how much the picture is
+dithered, which is why the GUI offers them as one control.
 
 Measured the same way as above (640x480, Floyd-Steinberg, default settings):
 
@@ -203,9 +212,9 @@ What to take from it:
   (coupe) SSIM for the 3-bitplane lines, +0.002 and +0.003 for the sprites. A search over the pixels of a 16-colour line already
   finds most of what more colours would bring. Whether the tricks pay in the reference's setting is not shown by
   this table: the reference has a copper budget that this encoder does not model, and the reference's figures
-  (blurred error 0.0052 and 0.0061) are not directly comparable either.
+  (its flat-panel version: blurred error 0.0052 and 0.0061) are not directly comparable either.
 * The blurred error (the quantity that the optimiser lowers most directly) can rise on coupe while the mean error
-  and SSIM improve. With a larger `--blur` (1.0, `--optimize 4` and a detail weight of 0.1, set in the library) the
+  and SSIM improve. With a larger `--blur` (1.0, `--optimize 4` and `--detail 0.1`) the
   blurred error falls to 0.002, but SSIM drops to 0.79 (bergsee) and 0.65 (coupe): the picture is then dithered
   for the blur and looks grainy without it. The defaults were chosen by looking at zoomed crops and at SSIM.
 * Time: about 3 to 5 s for 640x480 with 3-bitplane lines and sprites (2.5 s before), about 1 s for Dynamic HiRes.
@@ -217,6 +226,45 @@ What to take from it:
 
 **Not done:** the structure is not part of the search (a line does not change between 3 and 4 bitplanes, a reload
 slot does not move, a sprite window does not slide); that would be the joint search of the reference.
+
+## The look
+
+Blur and detail weight both say how much the picture is dithered, and the reference has two ready-made
+versions of the same idea: **flat panel** (`lcd`: little dithering, a per-pixel error term in its cost) and **CRT**
+(a lot of dither noise that a tube blends; no such term). `--look` sets the two values together. Three stations are
+named, and a number from 0 to 2 runs through them (the blur linearly, the detail weight geometrically):
+
+| look | `--look` | blur | detail | what it is |
+|---|---|---|---|---|
+| 0 | `sharp` | 0.5 | 2 | the default: the best mean error and SSIM, the coarsest blurred error |
+| 1 | `flat` | 0.5 | 0.3 | about the flat-panel version of Amiga_OCS_tests |
+| 2 | `crt` | 1.0 | 0.2 | about its CRT version |
+
+Mean error / blurred error / SSIM at 640x480 (interlaced, sprites, 4 optimiser rounds), measured with the quality
+figures of this library on the source pictures of Amiga_OCS_tests, against the published result pictures of its
+two versions (`bilder/*-lcd.png`, `bilder/*-crt.png`):
+
+| picture | sharp | flat | reference LCD | crt | reference CRT |
+|---|---|---|---|---|---|
+| bergsee | 0.0221 / 0.0066 / 0.930 | 0.0241 / 0.0051 / 0.906 | 0.0249 / 0.0052 / 0.896 | 0.0328 / 0.0023 / 0.818 | 0.0373 / 0.0044 / 0.766 |
+| coupe | 0.0202 / 0.0081 / 0.886 | 0.0225 / 0.0050 / 0.828 | 0.0262 / 0.0061 / 0.757 | 0.0300 / 0.0020 / 0.680 | 0.0300 / 0.0047 / 0.705 |
+| kugeln | 0.0171 / 0.0077 / 0.917 | 0.0188 / 0.0052 / 0.869 | 0.0198 / 0.0048 / 0.827 | 0.0245 / 0.0018 / 0.752 | 0.0257 / 0.0021 / 0.754 |
+
+How far to trust it:
+
+* The stations were picked by trying pairs of blur (0.3 to 1.5) and detail weight (0.1 to 4) on these three pictures and
+  taking the ones whose mean error and SSIM come closest to the reference's. That is a match of figures on three
+  pictures, not of pixels: the reference works in linear light with separate blur kernels for brightness and colour,
+  a flicker term, hand weights for every picture and random numbers from NumPy, so this encoder cannot make its
+  pictures bit for bit; it makes pictures of the same kind.
+* The CRT station is the less certain one. The reference judges its CRT version with a model of a tube that this
+  library does not have; the blurred error here (a Gaussian of 1.5 pixels) cannot confirm it, so it was matched on the
+  mean error and SSIM alone. On bergsee it is milder than the reference, on coupe and kugeln it lands on it.
+* The blurred error is not comparable between looks: it gets smaller the more the picture is dithered for a blur
+  (at `crt` it is the smallest), while the mean error and SSIM get worse. A small blurred error is not a better picture.
+* Pairs between the stations are not on a measured curve; the stations do not lie on a line in the (blur, detail)
+  plane. Blur and detail weight are two settings, not one (a scan of 25 pairs on two pictures leaves most of them
+  unbeaten in all three figures); `--look` is a convenient way through them.
 
 ## What it does not do (decided)
 
