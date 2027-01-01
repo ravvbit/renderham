@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
+// Copyright (c) 2026-2027 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
 // Resources of renderHAMgui.exe: the icon, the application manifest and the version information.
 // CMake fills in the @...@ values (tools/renderhamgui/CMakeLists.txt).
 #include <winver.h>
@@ -27,7 +27,7 @@ BEGIN
             VALUE "FileDescription", "renderHAM - photos to Amiga HAM6 pictures"
             VALUE "FileVersion", "@PROJECT_VERSION@"
             VALUE "InternalName", "renderHAMgui"
-            VALUE "LegalCopyright", "Copyright (c) 2026 rawbit (@ravvbit). MIT License."
+            VALUE "LegalCopyright", "Copyright (c) 2026-2027 rawbit (@ravvbit). MIT License."
             VALUE "OriginalFilename", "renderHAMgui.exe"
             VALUE "ProductName", "renderHAM"
             VALUE "ProductVersion", "@PROJECT_VERSION@"

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
+# Copyright (c) 2026-2027 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
 add_executable(test_lookahead test_lookahead.cpp)
 # Ditherers/quantizers self-register from their own translation units, see
 # cmake/AicWholeArchive.cmake.

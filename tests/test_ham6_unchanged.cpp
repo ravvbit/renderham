@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
+// Copyright (c) 2027 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
 // HAM6 must stay what it was. The hires modes share the pipeline, the ditherers and
 // the user interface with HAM6, and whoever adds to them must not change one bit of a HAM6 picture.
 //

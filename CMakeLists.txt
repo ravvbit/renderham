@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
+# Copyright (c) 2026-2027 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
 cmake_minimum_required(VERSION 3.16)
 # The one place the version number is defined (Semantic Versioning, see README.md). It flows into
 # aic/version.hpp (renderHAM --version, the GUI's About dialog) and into scripts/build_deb.sh,

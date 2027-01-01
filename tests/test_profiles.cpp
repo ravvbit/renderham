@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
+// Copyright (c) 2026-2027 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
 // Quality profiles (aic/quality_profile.hpp): Fast / Standard / Best.
 //  - "standard" is exactly what a default-constructed ConversionOptions already has,
 //  - every profile is a valid set of options (known quantizer, values inside the limits),

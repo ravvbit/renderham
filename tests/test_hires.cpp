@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
+// Copyright (c) 2026-2027 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
 // Tests for the experimental hires modes (aic/hires_frame.hpp, aic/hires_encoder.hpp,
 // DisplayMode::HiresMulticolor and DisplayMode::DynamicHires).
 //

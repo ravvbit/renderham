@@ -1,5 +1,5 @@
 # renderHAMgui translation template.
-# Copyright (c) 2026 rawbit (@ravvbit)
+# Copyright (c) 2026-2027 rawbit (@ravvbit)
 # This file is distributed under the same license as the renderHAM package (MIT).
 #
 msgid ""

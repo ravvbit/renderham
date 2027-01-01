@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
+# Copyright (c) 2026-2027 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
 #
 # scripts/update_translations.sh
 #
@@ -23,7 +23,7 @@ xgettext --keyword=_ --from-code=UTF-8 \
 
 # Replace the generic xgettext boilerplate in the template's header
 sed -i -e 's/^# SOME DESCRIPTIVE TITLE\.$/# renderHAMgui translation template./' \
-       -e 's/^# Copyright (C) YEAR rawbit (@ravvbit)$/# Copyright (c) 2026 rawbit (@ravvbit)/' \
+       -e 's/^# Copyright (C) YEAR rawbit (@ravvbit)$/# Copyright (c) 2026-2027 rawbit (@ravvbit)/' \
        -e 's/^# This file is distributed under the same license as the renderHAM package\.$/# This file is distributed under the same license as the renderHAM package (MIT)./' \
        -e '/^# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR\.$/d' \
        -e '/^#, fuzzy$/d' po/renderhamgui.pot

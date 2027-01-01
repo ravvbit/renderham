@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   SPDX-License-Identifier: CC0-1.0
-  Copyright (c) 2026 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
+  Copyright (c) 2026-2027 rawbit (@ravvbit). AI-generated with Claude (Anthropic) under human direction; see README.md.
   AppStream metadata; keep the newest <release> in sync with the version in the top-level CMakeLists.txt
   (the Linux packages workflow checks this on release tags).
 -->
