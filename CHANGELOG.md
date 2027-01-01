@@ -38,8 +38,10 @@ All notable changes to this project are documented here. The format follows
   modes. `docs/hires-multicolor.md` ("The look") has the figures against the reference. The status line of the HiRes
   modes names the optimiser and its two values instead of the ditherer, because with the optimiser on the ditherer
   only chooses where it starts (and without it `--blur`, `--detail` and `--look` do nothing).
-- A test that keeps HAM6 as it was (`tests/test_ham6_unchanged.cpp`): the HiRes settings do nothing to a HAM6 file,
-  and on Linux x86-64 the files of 14 conversions are the ones `main` made before the HiRes modes existed.
+- A test that keeps HAM6 as it was (`tests/test_ham6_unchanged.cpp`): the HiRes settings do nothing to a HAM6 file
+  (on every platform), and with `RENDERHAM_HAM6_FINGERPRINTS=1` on Linux x86-64 the files of 14 conversions are the
+  ones `main` made before the HiRes modes existed (they hold on Ubuntu and Debian; the last bit of a float result
+  differs with newer toolchains, so this is not checked by default).
 - **EXPERIMENTAL**: `write_hires_ilbm()` and `read_hires_ilbm()` in the library store a hires multicolor (or Dynamic
   HiRes) picture, with its reloads in the middle of a line and its sprites, as an IFF ILBM with extension chunks
   (`HMCH`, `HMLN`, `HMSB`, `HMSP`): the bitplanes hold the register each pixel uses, so a viewer that does not know the
@@ -55,6 +57,15 @@ All notable changes to this project are documented here. The format follows
   PCHG figures and warnings. The first hires multicolor save in a session shows a notice about the extension chunks.
   "Save current settings" remembers the mode. No animation in these modes. Opening a saved hires file in the GUI
   is described under the next item. See `docs/hires-gui.md`.
+- **GUI, EXPERIMENTAL**: the dithering group reads the same in all three modes. HAM6 is as before (and a test keeps
+  its files as `main` made them). In the HiRes modes the list of ditherers starts with **Optimised** (the default):
+  a **look slider** (Sharp, Flat panel, CRT) takes the place of the strength, and the **Quality profile** now also
+  sets the optimiser rounds (Fast 2, Standard 4, Best quality 8). A classic ditherer there brings the strength back
+  and turns the optimiser off. **Expert settings** shows **Blur** and the new **Detail** (the weight of the plain
+  per-pixel error, so far only in the library). The palette lock no longer greys out the profile in the HiRes modes.
+  New keys in the settings file (`HiresDither`, `HiresLook`, `HiresDetail`, `HiresExpert`); a file from before keeps
+  its meaning (0 rounds = the classic ditherer it saved). Saved from the GUI, a hires file is byte-identical to the
+  command line's with the same settings. German translation updated. See `docs/hires-gui.md`.
 - **EXPERIMENTAL**: reading saved hires files. `read_hires_pchg_ilbm()` / `parse_hires_pchg_ilbm()` read a Dynamic HiRes
   file (IFF ILBM, 4 bitplanes, HiRes, with or without PCHG; uncompressed 12-bit PCHG, which is what the writer makes;
   Huffman and 32-bit PCHG are refused with a message), and `read_hires_file()` / `parse_hires_file()` read either kind,

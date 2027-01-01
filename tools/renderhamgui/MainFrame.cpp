@@ -587,6 +587,10 @@ void MainFrame::Init() {
         StopAnimationPreview();
     });
     params_->SetModeChangedCallback([this] { OnModeChanged(); });
+    params_->SetLayoutChangedCallback([this] {
+        UpdateParamsPanelHeight();  // the expert settings of the hires modes came or went
+        Layout();
+    });
     OnModeChanged();  // the mode the saved settings were loaded with
     params_->SetPlayPreviewToggledCallback([this] { OnPlayPreviewToggled(); });
     params_->SetOptionsChangedCallback([this] { ScheduleAutoPreview(kAutoPreviewPauseMs); });

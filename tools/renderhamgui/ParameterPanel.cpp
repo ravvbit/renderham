@@ -28,6 +28,27 @@ wxArrayString RegistryNames(const std::vector<std::string>& names) {
 
 wxString FormatFloat(float v) { return wxString::Format("%.2f", v); }
 
+// The look slider has 100 steps between two stations of aic/hires_look.hpp; the blur slider has 10 steps to a pixel,
+// the detail slider 20 to a unit of weight. The stations are exact on all three.
+constexpr int kLookSteps = 100;
+constexpr int kLookSnap = 6;  // the look slider drops onto a station it comes this close to
+constexpr int kBlurSteps = 10;
+constexpr int kDetailSteps = 20;
+constexpr int kDetailMax = 80;
+
+int LookSliderToBlur(float blur) { return std::clamp(static_cast<int>(std::lround(blur * kBlurSteps)), 0, 30); }
+int LookSliderToDetail(float detail) { return std::clamp(static_cast<int>(std::lround(detail * kDetailSteps)), 0, kDetailMax); }
+
+// The names of the stations of the look, for people (translated).
+wxString LookStationName(const aic::HiresLookInfo& station) {
+    if (station.look == aic::kHiresLookSharp) return _("Sharp");
+    if (station.look == aic::kHiresLookFlatPanel) return _("Flat panel");
+    return _("CRT");
+}
+
+// What the user sees for the optimised method in the dithering row: "Optimised" (the first entry), then the ditherers.
+const char* const kOptimisedKey = "optimised";  // in the settings file
+
 // Space around each row inside a group box, and between the group boxes. The window's height is
 // the height of the two columns of group boxes plus the two preview panes, and on a 1080p screen
 // every row of the columns is paid for by the preview panes, so the gaps are small.
@@ -418,7 +439,8 @@ void ParameterPanel::BuildColorBox(wxSizer* parent_sizer) {
     // control grew the window past what a 1080p screen can show.
     // The quality profile takes a single line, label and choice side by side, for the same reason.
     auto* profile_row = new wxBoxSizer(wxHORIZONTAL);
-    auto* profile_label = new wxStaticText(box->GetStaticBox(), wxID_ANY, _("Quality profile"));
+    profile_label_ = new wxStaticText(box->GetStaticBox(), wxID_ANY, _("Quality profile"));
+    auto* profile_label = profile_label_;
     profile_choice_ = new wxChoice(box->GetStaticBox(), wxID_ANY);
     for (const aic::QualityProfileInfo& profile : aic::quality_profiles())
         profile_choice_->Append(QualityProfileLabel(profile.id));
@@ -442,6 +464,7 @@ void ParameterPanel::BuildColorBox(wxSizer* parent_sizer) {
     // caption sits left of its control instead of above it. The strength has no caption of its
     // own - it is the slider right of the dithering choice, and its tooltip says what it scales.
     auto* dither_row = new wxBoxSizer(wxHORIZONTAL);
+    dither_row_ = dither_row;
     dither_row->Add(new wxStaticText(box->GetStaticBox(), wxID_ANY, _("Dithering")), 0,
                     wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
     dither_choice_ = new wxChoice(
@@ -465,6 +488,30 @@ void ParameterPanel::BuildColorBox(wxSizer* parent_sizer) {
     dither_strength_label_->SetToolTip(strength_tip);
     dither_row->Add(dither_strength_, 1, wxALIGN_CENTER_VERTICAL);
     dither_row->Add(dither_strength_label_, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 4);
+
+    // The hires modes, method "Optimised": the look takes the place of the strength (ApplyMode). The slider runs from a
+    // sharp picture with little dither noise to a lot of it, and the label names where it stands.
+    hires_look_ = new wxSlider(box->GetStaticBox(), wxID_ANY, 0, 0, static_cast<int>(aic::kHiresLookMax) * kLookSteps);
+    hires_look_label_ = new wxStaticText(box->GetStaticBox(), wxID_ANY, _("Sharp"));
+    {
+        // The widest thing the label can say, so that the slider does not move when the words change.
+        int widest = 0;
+        for (const aic::HiresLookInfo& l : aic::hires_looks()) {
+            widest = std::max(widest, hires_look_label_->GetTextExtent(LookStationName(l)).GetWidth());
+            widest = std::max(widest, hires_look_label_->GetTextExtent(wxString("~ ") + LookStationName(l)).GetWidth());
+        }
+        widest = std::max(widest, hires_look_label_->GetTextExtent(_("Custom")).GetWidth());
+        hires_look_label_->SetMinSize(wxSize(widest + 4, -1));
+    }
+    const wxString look_tip =
+        _("How much the picture is dithered, from a sharp picture with little dither noise to a lot of it. "
+          "Sharp: the best error and SSIM, for a flat panel seen close up. Flat panel: about what the flat-panel version of "
+          "the reference converter (Amiga_OCS_tests) makes. CRT: a lot of dither noise that a tube blends. "
+          "The slider sets the blur and the detail weight of the optimiser (under Expert settings).");
+    hires_look_->SetToolTip(look_tip);
+    hires_look_label_->SetToolTip(look_tip);
+    dither_row->Add(hires_look_, 1, wxALIGN_CENTER_VERTICAL);
+    dither_row->Add(hires_look_label_, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 4);
     box->Add(dither_row, 0, wxEXPAND | wxALL, kPad);
 
     auto* choice_row = new wxBoxSizer(wxHORIZONTAL);
@@ -504,11 +551,12 @@ void ParameterPanel::BuildColorBox(wxSizer* parent_sizer) {
     palette_iterations_ = new wxSlider(box->GetStaticBox(), wxID_ANY, 4, 0, 16);
     chroma_weight_ = new wxSlider(box->GetStaticBox(), wxID_ANY, 100, 0, 200);
     hires_passes_label_ = new wxStaticText(box->GetStaticBox(), wxID_ANY, wxString::Format(_("Optimiser: %d passes"), 4));
-    hires_passes_ = new wxSlider(box->GetStaticBox(), wxID_ANY, 4, 0, 8);
+    hires_passes_ = new wxSlider(box->GetStaticBox(), wxID_ANY, 4, 1, 8);
     const wxString passes_tip =
         _("Rounds of the optimiser that improves the whole picture after the encoder: it moves single pixels and "
-          "refines the colors of every line and of the sprites, judging the picture after a small blur. 0 = off. "
-          "More rounds give a better picture and take longer; beyond 4 the gain is small.");
+          "refines the colors of every line and of the sprites, judging the picture after a small blur. "
+          "More rounds give a better picture and take longer; beyond 4 the gain is small. "
+          "Only with the method Optimised; the quality profile above sets it to 2, 4 or 8.");
     hires_passes_label_->SetToolTip(passes_tip);
     hires_passes_->SetToolTip(passes_tip);
     left_cell->Add(palette_iterations_label_, 0, wxALIGN_LEFT | wxBOTTOM, 4);
@@ -547,17 +595,9 @@ void ParameterPanel::BuildColorBox(wxSizer* parent_sizer) {
     box->Add(option_row, 0, wxEXPAND | wxALL, kPad);
     option_row_ = option_row;
 
-    // The hires modes: the blur the optimiser works for, and the two options that belong to one mode each.
-    // One row, in the place of the HAM row above.
+    // The hires modes: the two options that belong to one mode each, and the checkbox that shows the expert settings
+    // behind the look. One row, in the place of the HAM row above.
     hires_row_ = new wxBoxSizer(wxHORIZONTAL);
-    hires_blur_label_ = new wxStaticText(box->GetStaticBox(), wxID_ANY, wxString::Format(_("Blur: %s px"), FormatFloat(0.5f)));
-    hires_blur_ = new wxSlider(box->GetStaticBox(), wxID_ANY, 5, 0, 30);
-    const wxString blur_tip =
-        _("The blur the optimiser works for, in pixels: the picture is judged after this much blur, as a screen "
-          "blurs it. Small (0.5): sharp, little dither noise, right for a flat panel. 1.0 and more: more "
-          "dithering, for a CRT. No effect without optimiser passes.");
-    hires_blur_label_->SetToolTip(blur_tip);
-    hires_blur_->SetToolTip(blur_tip);
     hires_sprites_ = new wxCheckBox(box->GetStaticBox(), wxID_ANY, _("Use sprites"));
     hires_sprites_->SetValue(true);
     hires_sprites_->SetToolTip(
@@ -568,16 +608,57 @@ void ParameterPanel::BuildColorBox(wxSizer* parent_sizer) {
         _("Keep the palettes within what the PCHG file format allows, so that a viewer that follows its "
           "specification can show the saved picture: at most 7 registers change from one line to the next "
           "and, in an interlaced picture, two lines in a row share a palette. Costs some quality."));
-    hires_row_->Add(hires_blur_label_, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
-    hires_row_->Add(hires_blur_, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, 10);
+    hires_expert_ = new wxCheckBox(box->GetStaticBox(), wxID_ANY, _("Expert settings"));
+    hires_expert_->SetToolTip(
+        _("Shows the two numbers behind the look: the blur and the detail weight of the optimiser. Moving one of them "
+          "by hand makes the look \"Custom\"; moving the look slider sets both again."));
     hires_row_->Add(hires_sprites_, 0, wxALIGN_CENTER_VERTICAL);
     hires_row_->Add(hires_strict_pchg_, 0, wxALIGN_CENTER_VERTICAL);
+    hires_row_->AddStretchSpacer(1);
+    hires_row_->Add(hires_expert_, 0, wxALIGN_CENTER_VERTICAL);
     box->Add(hires_row_, 0, wxEXPAND | wxALL, kPad);
+
+    // The expert settings: the blur and the detail weight, two columns of a label over its slider (like the passes and
+    // the chroma weight above). Shown with the checkbox.
+    auto* expert_grid = new wxFlexGridSizer(1, 2, 4, 8);
+    expert_grid->AddGrowableCol(0, 1);
+    expert_grid->AddGrowableCol(1, 1);
+    hires_expert_grid_ = expert_grid;
+    auto* blur_cell = new wxBoxSizer(wxVERTICAL);
+    auto* detail_cell = new wxBoxSizer(wxVERTICAL);
+    hires_blur_label_ = new wxStaticText(box->GetStaticBox(), wxID_ANY, wxString::Format(_("Blur: %s px"), FormatFloat(0.5f)));
+    hires_blur_ = new wxSlider(box->GetStaticBox(), wxID_ANY, 5, 0, 30);
+    const wxString blur_tip =
+        _("The blur the optimiser works for, in pixels: the picture is judged after this much blur, as a screen "
+          "blurs it. Small (0.5): sharp, little dither noise, right for a flat panel. 1.0 and more: more "
+          "dithering, for a CRT.");
+    hires_blur_label_->SetToolTip(blur_tip);
+    hires_blur_->SetToolTip(blur_tip);
+    hires_detail_label_ = new wxStaticText(box->GetStaticBox(), wxID_ANY, wxString::Format(_("Detail: %s"), FormatFloat(2.f)));
+    hires_detail_ = new wxSlider(box->GetStaticBox(), wxID_ANY, 2 * kDetailSteps, 0, kDetailMax);
+    const wxString detail_tip =
+        _("How much the plain error of every single pixel counts next to the blurred one. Large (2): little dithering, a "
+          "sharp picture. Small (0.1 to 0.3): more dithering. Works together with the blur.");
+    hires_detail_label_->SetToolTip(detail_tip);
+    hires_detail_->SetToolTip(detail_tip);
+    blur_cell->Add(hires_blur_label_, 0, wxALIGN_LEFT | wxBOTTOM, 4);
+    blur_cell->Add(hires_blur_, 0, wxEXPAND);
+    detail_cell->Add(hires_detail_label_, 0, wxALIGN_LEFT | wxBOTTOM, 4);
+    detail_cell->Add(hires_detail_, 0, wxEXPAND);
+    expert_grid->Add(blur_cell, 1, wxEXPAND);
+    expert_grid->Add(detail_cell, 1, wxEXPAND);
+    box->Add(expert_grid, 0, wxEXPAND | wxALL, kPad);
 
     parent_sizer->Add(box, 0, wxEXPAND | wxBOTTOM, kBoxGap);
 
-    hires_passes_->Bind(wxEVT_SLIDER, [this](wxCommandEvent&) { OnHiresSettingChanged(); });
-    hires_blur_->Bind(wxEVT_SLIDER, [this](wxCommandEvent&) { OnHiresSettingChanged(); });
+    hires_passes_->Bind(wxEVT_SLIDER, [this](wxCommandEvent&) {
+        OnHiresSettingChanged();
+        SyncProfileChoice();  // in the hires modes the profile is the number of rounds
+    });
+    hires_look_->Bind(wxEVT_SLIDER, &ParameterPanel::OnHiresLookChanged, this);
+    hires_blur_->Bind(wxEVT_SLIDER, &ParameterPanel::OnHiresExpertSliderChanged, this);
+    hires_detail_->Bind(wxEVT_SLIDER, &ParameterPanel::OnHiresExpertSliderChanged, this);
+    hires_expert_->Bind(wxEVT_CHECKBOX, &ParameterPanel::OnHiresExpertToggled, this);
     palette_iterations_->Bind(wxEVT_SLIDER, &ParameterPanel::OnPaletteIterationsChanged, this);
     profile_choice_->Bind(wxEVT_CHOICE, &ParameterPanel::OnProfileChosen, this);
     quantizer_choice_->Bind(wxEVT_CHOICE, &ParameterPanel::OnQualitySettingChanged, this);
@@ -919,20 +1000,54 @@ void ParameterPanel::ApplyMode() {
     const bool hires = aic::is_hires_mode(mode_);
     const bool dynamic = mode_ == aic::DisplayMode::DynamicHires;
 
+    // HAM6 and the hires modes have a list of ditherers of their own ("Optimised" comes first in the hires one); each
+    // keeps what was chosen in it while the other is shown.
+    if (hires != dither_choice_is_hires_) {
+        (dither_choice_is_hires_ ? hires_dither_ : ham_dither_) = DitherKey();
+        ShowDitherList(hires);
+    }
+    const bool optimised = HiresOptimised();
+
     // The conversion settings box: HAM-only controls go, the hires ones come. A row is shown or hidden
     // as a whole (which shows everything in it), then the single controls of a mixed row follow.
     color_box_->GetStaticBox()->SetLabel(hires ? _("Conversion settings") : _("HAM conversion settings"));
-    color_box_->Show(profile_row_, !hires, true);
     color_box_->Show(option_row_, !hires, true);
     color_box_->Show(hires_row_, hires, true);
     hires_row_->Show(hires_sprites_, hires && !dynamic);
     hires_row_->Show(hires_strict_pchg_, dynamic);
+    hires_row_->Show(hires_expert_, optimised);
+    color_box_->Show(hires_expert_grid_, optimised && hires_expert_->GetValue(), true);
     choice_row_->Show(quantizer_label_, !hires);
     choice_row_->Show(quantizer_choice_, !hires);
     left_cell_->Show(palette_iterations_label_, !hires);
     left_cell_->Show(palette_iterations_, !hires);
     left_cell_->Show(hires_passes_label_, hires);
     left_cell_->Show(hires_passes_, hires);
+
+    // The quality profile is the same row in both: the quantizer, the refinement and the lookahead of HAM6, or the
+    // rounds of the optimiser.
+    const wxString profile_tip =
+        hires ? _("The rounds of the optimiser, in one go: Fast 2, Standard 4, Best quality 8. More rounds change the picture "
+                  "little: on three test pictures the mean error of 2 rounds is within half a percent of that of 8. "
+                  "Moving the slider below to another number switches this to Custom. Greyed out for the classic "
+                  "ditherers, which have no optimiser.")
+              : _("Sets the palette quantizer, the refinement passes and the lookahead below in one go.\n"
+                  "Fast: one refinement pass. About the same quality as Standard, in roughly a quarter less time.\n"
+                  "Standard: the default.\n"
+                  "Best quality: 8 passes and a lookahead of 4 pixels. About 5 percent less error on typical "
+                  "photographs, but it takes roughly 7 times as long.\n"
+                  "Changing one of those three settings by hand switches this to Custom. Greyed out while the "
+                  "palette is locked, as the quantizer and the passes have no effect then.");
+    profile_choice_->SetToolTip(profile_tip);
+    profile_label_->SetToolTip(profile_tip);
+    if (hires) {
+        dither_choice_->SetToolTip(
+            _("Optimised: a search over the whole picture, pixels and colors, that decides the dithering itself; the slider "
+              "sets how much. The other entries are the classic ditherers: quick, without the search, and the strength "
+              "slider is theirs."));
+    } else {
+        dither_choice_->SetToolTip(static_cast<wxToolTip*>(nullptr));
+    }
 
     // 16 swatches and locks of a palette mean nothing when every line has a palette of its own.
     right_column_->Show(palette_box_, !hires, true);
@@ -948,6 +1063,9 @@ void ParameterPanel::ApplyMode() {
                                         : _("Requires \"Enable crop\" above to also be checked"));
     UpdateKeyframeControlsEnabled();  // also the label of the preview button
     OnHiresSettingChanged();
+    UpdateDitherRow();
+    UpdatePaletteControlsEnabled();
+    SyncProfileChoice();
 
     Layout();
     FitInside();
@@ -955,7 +1073,97 @@ void ParameterPanel::ApplyMode() {
 
 void ParameterPanel::OnHiresSettingChanged() {
     hires_passes_label_->SetLabel(wxString::Format(_("Optimiser: %d passes"), hires_passes_->GetValue()));
-    hires_blur_label_->SetLabel(wxString::Format(_("Blur: %s px"), FormatFloat(hires_blur_->GetValue() / 10.f)));
+    hires_blur_label_->SetLabel(wxString::Format(_("Blur: %s px"), FormatFloat(static_cast<float>(hires_blur_->GetValue()) / kBlurSteps)));
+    hires_detail_label_->SetLabel(wxString::Format(_("Detail: %s"), FormatFloat(static_cast<float>(hires_detail_->GetValue()) / kDetailSteps)));
+    UpdateHiresLookLabel();
+}
+
+bool ParameterPanel::HiresOptimised() const {
+    return aic::is_hires_mode(mode_) && dither_choice_is_hires_ && dither_choice_->GetSelection() == 0;
+}
+
+wxString ParameterPanel::DitherKey() const {
+    if (dither_choice_is_hires_ && dither_choice_->GetSelection() == 0) return wxString();
+    return dither_choice_->GetStringSelection();
+}
+
+void ParameterPanel::ShowDitherList(bool hires) {
+    dither_choice_->Clear();
+    if (hires) dither_choice_->Append(_("Optimised"));
+    for (const auto& name : aic::Registry<aic::IErrorDiffuser>::instance().names()) dither_choice_->Append(wxString(name));
+    dither_choice_is_hires_ = hires;
+    const wxString& wanted = hires ? hires_dither_ : ham_dither_;
+    if (hires && wanted.IsEmpty()) {
+        dither_choice_->SetSelection(0);
+    } else if (!dither_choice_->SetStringSelection(wanted)) {
+        // a ditherer this build does not have (a settings file from another one): the defaults
+        if (hires) dither_choice_->SetSelection(0);
+        else if (!dither_choice_->SetStringSelection("floyd-steinberg")) dither_choice_->SetSelection(0);
+    }
+}
+
+// The strength belongs to a ditherer, the look to the search: one of the two is there. What only the search needs is
+// greyed out or gone with the classic ditherers.
+void ParameterPanel::UpdateDitherRow() {
+    const bool optimised = HiresOptimised();
+    dither_row_->Show(dither_strength_, !optimised);
+    dither_row_->Show(dither_strength_label_, !optimised);
+    dither_row_->Show(hires_look_, optimised);
+    dither_row_->Show(hires_look_label_, optimised);
+    UpdateDitherStrengthEnabled();
+    const bool hires = aic::is_hires_mode(mode_);
+    hires_passes_label_->Enable(!hires || optimised);
+    hires_passes_->Enable(!hires || optimised);
+    hires_row_->Show(hires_expert_, optimised);
+    color_box_->Show(hires_expert_grid_, optimised && hires_expert_->GetValue(), true);
+    UpdatePaletteControlsEnabled();  // the profile
+    UpdateHiresLookLabel();
+}
+
+bool ParameterPanel::HiresLookIsCustom() const {
+    const aic::HiresLookValues v = aic::hires_look_values(static_cast<float>(hires_look_->GetValue()) / kLookSteps);
+    return hires_blur_->GetValue() != LookSliderToBlur(v.blur_sigma) || hires_detail_->GetValue() != LookSliderToDetail(v.detail);
+}
+
+void ParameterPanel::UpdateHiresLookLabel() {
+    if (HiresLookIsCustom()) {
+        hires_look_label_->SetLabel(_("Custom"));
+        return;
+    }
+    // At a station: its name; between two: the nearer one, with a tilde.
+    const int pos = hires_look_->GetValue();
+    const aic::HiresLookInfo* nearest = &aic::hires_looks().front();
+    for (const aic::HiresLookInfo& l : aic::hires_looks())
+        if (std::abs(pos - static_cast<int>(l.look * kLookSteps)) < std::abs(pos - static_cast<int>(nearest->look * kLookSteps))) nearest = &l;
+    const bool exact = pos == static_cast<int>(nearest->look * kLookSteps);
+    hires_look_label_->SetLabel(exact ? LookStationName(*nearest) : wxString("~ ") + LookStationName(*nearest));
+}
+
+void ParameterPanel::ApplyHiresLook(int look_slider) {
+    const aic::HiresLookValues v = aic::hires_look_values(static_cast<float>(look_slider) / kLookSteps);
+    hires_blur_->SetValue(LookSliderToBlur(v.blur_sigma));
+    hires_detail_->SetValue(LookSliderToDetail(v.detail));
+}
+
+void ParameterPanel::OnHiresLookChanged(wxCommandEvent&) {
+    // The slider drops onto a station it comes close to, so that "Flat panel" is easy to hit exactly.
+    int pos = hires_look_->GetValue();
+    for (const aic::HiresLookInfo& l : aic::hires_looks()) {
+        const int station = static_cast<int>(l.look * kLookSteps);
+        if (std::abs(pos - station) <= kLookSnap) pos = station;
+    }
+    if (pos != hires_look_->GetValue()) hires_look_->SetValue(pos);
+    ApplyHiresLook(pos);
+    OnHiresSettingChanged();
+}
+
+void ParameterPanel::OnHiresExpertSliderChanged(wxCommandEvent&) { OnHiresSettingChanged(); }
+
+void ParameterPanel::OnHiresExpertToggled(wxCommandEvent&) {
+    color_box_->Show(hires_expert_grid_, HiresOptimised() && hires_expert_->GetValue(), true);
+    Layout();
+    FitInside();
+    if (layout_changed_cb_) layout_changed_cb_();
 }
 
 void ParameterPanel::OnPaletteIterationsChanged(wxCommandEvent&) {
@@ -969,8 +1177,14 @@ void ParameterPanel::OnQualitySettingChanged(wxCommandEvent&) { SyncProfileChoic
 void ParameterPanel::OnProfileChosen(wxCommandEvent&) {
     const auto& profiles = aic::quality_profiles();
     const int selection = profile_choice_->GetSelection();
-    if (selection >= 0 && static_cast<size_t>(selection) < profiles.size())
-        ApplyQualityProfile(profiles[static_cast<size_t>(selection)]);
+    if (selection >= 0 && static_cast<size_t>(selection) < profiles.size()) {
+        if (aic::is_hires_mode(mode_)) {
+            hires_passes_->SetValue(profiles[static_cast<size_t>(selection)].hires_optimize_passes);  // the only thing a profile is there
+            OnHiresSettingChanged();
+        } else {
+            ApplyQualityProfile(profiles[static_cast<size_t>(selection)]);
+        }
+    }
     // "Custom" changes nothing; either way the choice shows what the three controls now add up to.
     SyncProfileChoice();
 }
@@ -993,6 +1207,15 @@ void ParameterPanel::ApplyQualityProfile(const aic::QualityProfileInfo& profile)
 }
 
 void ParameterPanel::SyncProfileChoice() {
+    if (aic::is_hires_mode(mode_)) {
+        // the profile is the number of rounds of the optimiser
+        const auto& hires_profiles = aic::quality_profiles();
+        int hires_index = static_cast<int>(hires_profiles.size());  // "Custom"
+        for (size_t i = 0; i < hires_profiles.size(); ++i)
+            if (hires_profiles[i].hires_optimize_passes == hires_passes_->GetValue()) hires_index = static_cast<int>(i);
+        profile_choice_->SetSelection(hires_index);
+        return;
+    }
     aic::ConversionOptions options;  // everything a profile does not touch stays at the defaults
     options.quantizer_name = quantizer_choice_->GetStringSelection().ToStdString();
     options.palette_refinement_iterations = palette_iterations_->GetValue();
@@ -1017,10 +1240,16 @@ void ParameterPanel::OnDitherStrengthChanged(wxCommandEvent&) {
     dither_strength_label_->SetLabel(wxString::Format("%d%%", dither_strength_->GetValue()));
 }
 
-void ParameterPanel::OnDitherChoiceChanged(wxCommandEvent&) { UpdateDitherStrengthEnabled(); }
+void ParameterPanel::OnDitherChoiceChanged(wxCommandEvent&) {
+    // "Optimised" and the classic ditherers show different controls (and a different number of them).
+    UpdateDitherRow();
+    Layout();
+    FitInside();
+    if (layout_changed_cb_) layout_changed_cb_();
+}
 
 void ParameterPanel::UpdateDitherStrengthEnabled() {
-    bool has_effect = dither_choice_->GetStringSelection() != "none";
+    bool has_effect = DitherKey() != "none";
     dither_strength_->Enable(has_effect);
     dither_strength_label_->Enable(has_effect);
 }
@@ -1143,8 +1372,9 @@ void ParameterPanel::UpdatePaletteControlsEnabled() {
     // controls that quietly do nothing. Dithering is untouched here -
     // it still applies to whichever palette (locked or not) ends up in
     // effect.
-    bool locked = lock_palette_->GetValue();
-    profile_choice_->Enable(!locked);
+    const bool hires = aic::is_hires_mode(mode_);
+    bool locked = lock_palette_->GetValue() && !hires;  // in the hires modes every line has its own palette
+    profile_choice_->Enable(hires ? HiresOptimised() : !locked);
     quantizer_choice_->Enable(!locked);
     importance_choice_->Enable(!locked);
     palette_iterations_->Enable(!locked);
@@ -1467,7 +1697,8 @@ aic::ConversionOptions ParameterPanel::GetOptions() const {
     opts.strict_pchg = mode_ == aic::DisplayMode::DynamicHires && hires_strict_pchg_->GetValue();
     opts.hires_sprites = hires_sprites_->GetValue();
     opts.hires_optimize_passes = hires_passes_->GetValue();
-    opts.hires_blur_sigma = hires_blur_->GetValue() / 10.f;
+    opts.hires_blur_sigma = static_cast<float>(hires_blur_->GetValue()) / kBlurSteps;
+    opts.hires_detail = static_cast<float>(hires_detail_->GetValue()) / kDetailSteps;
 
     const wxSize target = GetTargetSize();
     opts.target_width = target.GetWidth();
@@ -1525,12 +1756,21 @@ aic::ConversionOptions ParameterPanel::GetOptions() const {
         opts.crop_fill_color = aic::RGBf{c.Red() / 255.f, c.Green() / 255.f, c.Blue() / 255.f};
     }
 
-    opts.ditherer_name = dither_choice_->GetStringSelection().ToStdString();
+    if (HiresOptimised()) {
+        // The search decides the dithering; the ditherer only gives it a start, and what it chooses hardly matters
+        // (docs/hires-multicolor.md). The default one, at full strength, is what the result was made with before the
+        // method was offered.
+        opts.ditherer_name = "floyd-steinberg";
+    } else {
+        opts.ditherer_name = dither_choice_->GetStringSelection().ToStdString();
+        // A classic ditherer in a hires mode has no optimiser after it.
+        if (aic::is_hires_mode(mode_)) opts.hires_optimize_passes = 0;
+    }
     opts.quantizer_name = quantizer_choice_->GetStringSelection().ToStdString();
     opts.importance_name = importance_choice_->GetStringSelection().ToStdString();
     opts.palette_refinement_iterations = palette_iterations_->GetValue();
     opts.chroma_weight = chroma_weight_->GetValue() / 100.f;
-    opts.dither_strength = dither_strength_->GetValue() / 100.f;
+    opts.dither_strength = HiresOptimised() ? 1.0f : dither_strength_->GetValue() / 100.f;
     opts.line_start_modify = line_start_modify_->GetValue();
     opts.lookahead = lookahead_choice_->GetSelection() + 1;
 
@@ -1566,11 +1806,32 @@ void ParameterPanel::LoadDefaults() {
     mode_ = mode;
     presets_ = aic::is_hires_mode(mode) ? hires_presets_ : ham_presets_;
     ShowSize(aic::is_hires_mode(mode) ? hires_size_ : ham_size_);
-    if (cfg->Read("Defaults/HiresOptimizePasses", &v) && v >= 0 && v <= 8) hires_passes_->SetValue(static_cast<int>(v));
+    // The ditherer of HAM6 is on show now (ApplyMode swaps the list for a hires mode) and the one of the hires modes
+    // waits. Settings files from before the method "Optimised" have the rounds of the optimiser, 0 = off: that was a
+    // classic ditherer.
+    wxString dither_name;
+    if (cfg->Read("Defaults/Dither", &dither_name) && !dither_name.IsEmpty() && dither_choice_->SetStringSelection(dither_name))
+        ham_dither_ = dither_name;
+    long hires_rounds = -1;
+    const bool have_rounds = cfg->Read("Defaults/HiresOptimizePasses", &hires_rounds);
+    if (have_rounds && hires_rounds >= 1 && hires_rounds <= 8) hires_passes_->SetValue(static_cast<int>(hires_rounds));
+    wxString hires_dither;
+    if (cfg->Read("Defaults/HiresDither", &hires_dither)) {
+        hires_dither_ = hires_dither == kOptimisedKey ? wxString() : hires_dither;
+    } else if (have_rounds && hires_rounds == 0) {
+        hires_dither_ = ham_dither_;
+    }
+    if (!hires_dither_.IsEmpty() && !aic::Registry<aic::IErrorDiffuser>::instance().contains(hires_dither_.ToStdString()))
+        hires_dither_.clear();
+    // The look is a place on a slider; the blur and the detail weight follow it unless the file has other ones.
+    if (cfg->Read("Defaults/HiresLook", &v) && v >= 0 && v <= hires_look_->GetMax()) hires_look_->SetValue(static_cast<int>(v));
+    ApplyHiresLook(hires_look_->GetValue());
     if (cfg->Read("Defaults/HiresBlur", &v) && v >= 0 && v <= 30) hires_blur_->SetValue(static_cast<int>(v));
+    if (cfg->Read("Defaults/HiresDetail", &v) && v >= 0 && v <= kDetailMax) hires_detail_->SetValue(static_cast<int>(v));
     bool hb;
     if (cfg->Read("Defaults/HiresSprites", &hb)) hires_sprites_->SetValue(hb);
     if (cfg->Read("Defaults/HiresStrictPchg", &hb)) hires_strict_pchg_->SetValue(hb);
+    if (cfg->Read("Defaults/HiresExpert", &hb)) hires_expert_->SetValue(hb);
     ApplyMode();
     if (mode_changed_cb_) mode_changed_cb_();
 
@@ -1578,7 +1839,6 @@ void ParameterPanel::LoadDefaults() {
     UpdatePixelAspectEnabled();
 
     wxString s;
-    if (cfg->Read("Defaults/Dither", &s) && !s.IsEmpty()) dither_choice_->SetStringSelection(s);
     if (cfg->Read("Defaults/Quantizer", &s) && !s.IsEmpty()) quantizer_choice_->SetStringSelection(s);
     if (cfg->Read("Defaults/Importance", &s) && !s.IsEmpty()) importance_choice_->SetStringSelection(s);
 
@@ -1658,11 +1918,18 @@ void ParameterPanel::SaveAsDefaults() const {
     cfg->Write("Defaults/HiresCustomHeight", static_cast<long>(hires.height));
     cfg->Write("Defaults/Mode", static_cast<long>(mode_ == aic::DisplayMode::DynamicHires ? 1 : mode_ == aic::DisplayMode::HiresMulticolor ? 2 : 0));
     cfg->Write("Defaults/HiresOptimizePasses", static_cast<long>(hires_passes_->GetValue()));
+    cfg->Write("Defaults/HiresLook", static_cast<long>(hires_look_->GetValue()));
     cfg->Write("Defaults/HiresBlur", static_cast<long>(hires_blur_->GetValue()));
+    cfg->Write("Defaults/HiresDetail", static_cast<long>(hires_detail_->GetValue()));
+    cfg->Write("Defaults/HiresExpert", hires_expert_->GetValue());
     cfg->Write("Defaults/HiresSprites", hires_sprites_->GetValue());
     cfg->Write("Defaults/HiresStrictPchg", hires_strict_pchg_->GetValue());
     cfg->Write("Defaults/FitMode", static_cast<long>(fit_mode_->GetSelection()));
-    cfg->Write("Defaults/Dither", dither_choice_->GetStringSelection());
+    // the list on show is one group's; the other group's choice is the one kept aside
+    const wxString ham_dither = dither_choice_is_hires_ ? ham_dither_ : DitherKey();
+    const wxString hires_dither = dither_choice_is_hires_ ? DitherKey() : hires_dither_;
+    cfg->Write("Defaults/Dither", ham_dither);
+    cfg->Write("Defaults/HiresDither", hires_dither.IsEmpty() ? wxString(kOptimisedKey) : hires_dither);
     cfg->Write("Defaults/DitherStrength", static_cast<long>(dither_strength_->GetValue()));
     cfg->Write("Defaults/LineStartModify", line_start_modify_->GetValue());
     cfg->Write("Defaults/Lookahead", static_cast<long>(lookahead_choice_->GetSelection()));

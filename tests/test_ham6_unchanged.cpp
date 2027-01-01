@@ -8,9 +8,13 @@
 //     the profile's optimiser rounds) do nothing to a HAM6 conversion, and a conversion is repeatable.
 //  2. Fixed fingerprints of the IFF files of 14 conversions (different ditherers, strengths, profiles, lookahead,
 //     colour focus, sizes, crop, quantizer, anchor, ...), made by the library of `main` before the hires modes
-//     existed (FNV-1a of the bytes of each file). Only on Linux x86-64: a float result can differ in the last bit
-//     from one CPU, compiler or C library to the next, and a different pixel somewhere would then fail the test
-//     without HAM6 having changed. Where the fingerprints do not apply, this test says so.
+//     existed (FNV-1a of the bytes of each file). They are only checked when RENDERHAM_HAM6_FINGERPRINTS is set in
+//     the environment, and only on Linux x86-64: a float result differs in the last bit from one compiler or C
+//     library to the next (the fingerprints hold on Ubuntu and Debian with GCC 11 to 13, and do not on Fedora and
+//     Arch with their newer toolchains, where the test failed although layer 1 passed), and a different pixel
+//     somewhere would fail the test without HAM6 having changed. A test that breaks for the people who package
+//     the program is worse than none, so it is a check for whoever touches the pipeline:
+//         RENDERHAM_HAM6_FINGERPRINTS=1 ctest -R ham6_unchanged --output-on-failure
 //
 // To make the fingerprints again (from a checkout of main, which has no hires_* fields: the test then leaves
 // layer 1 out): RENDERHAM_PRINT_HASHES=1 ./test_ham6_unchanged
@@ -135,13 +139,17 @@ int main() {
     }
 
 #if defined(__linux__) && defined(__x86_64__)
-    std::printf("fingerprints (made by main)\n");
-    for (const Case& c : all) {
-        const uint64_t h = fnv1a(convert_case(c, nullptr));
-        char want[32], got[32];
-        std::snprintf(want, sizeof want, "0x%016llx", static_cast<unsigned long long>(c.hash));
-        std::snprintf(got, sizeof got, "0x%016llx", static_cast<unsigned long long>(h));
-        check(c.hash != 0 && h == c.hash, std::string(c.name) + ": the file is the one main makes (" + got + (h == c.hash ? "" : ", expected ") + (h == c.hash ? "" : want) + ")");
+    if (std::getenv("RENDERHAM_HAM6_FINGERPRINTS") == nullptr) {
+        std::printf("fingerprints (made by main): not checked (set RENDERHAM_HAM6_FINGERPRINTS=1 to check them; they hold on Ubuntu and Debian)\n");
+    } else {
+        std::printf("fingerprints (made by main)\n");
+        for (const Case& c : all) {
+            const uint64_t h = fnv1a(convert_case(c, nullptr));
+            char want[32], got[32];
+            std::snprintf(want, sizeof want, "0x%016llx", static_cast<unsigned long long>(c.hash));
+            std::snprintf(got, sizeof got, "0x%016llx", static_cast<unsigned long long>(h));
+            check(c.hash != 0 && h == c.hash, std::string(c.name) + ": the file is the one main makes (" + got + (h == c.hash ? "" : ", expected ") + (h == c.hash ? "" : want) + ")");
+        }
     }
 #else
     std::printf("fingerprints (made by main): not checked on this platform (Linux x86-64 only: a float result may differ in its last bit elsewhere)\n");

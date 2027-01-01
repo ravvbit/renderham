@@ -4,6 +4,40 @@ Status: **both steps are built on the branch `feature/hires-multicolor`: step 1 
 and 8) and step 2 (opening a saved file, item 7).** The document began as a draft and now also records where the
 built version differs from it ("As built" below). The numbers are measured.
 
+## As built (one dithering group for all three modes)
+
+The hires modes had two controls next to the ditherer (the optimiser rounds and the blur) that the HAM6 mode does not
+have, and the ditherer and its strength did almost nothing next to the optimiser (see "The optimiser and the
+ditherer" in `hires-multicolor.md`). The group now reads the same in all three modes and the controls that do
+nothing in a setting are greyed out or gone.
+
+* **Dithering: method and amount.** HAM6 is as it was: the ditherer list and the strength in percent. In the hires
+  modes the list starts with a new entry **Optimised** (the default), followed by the classic ditherers. With
+  *Optimised* the strength slider is replaced by the **look slider**: Sharp, Flat panel, CRT (`aic/hires_look.hpp`),
+  with a label that names the nearest station (`~ Sharp` between two, `Custom` when blur or detail were set by hand).
+  The slider drops onto a station it comes close to. With a classic ditherer the strength slider is back and the
+  optimiser is off (`hires_optimize_passes = 0`), which is what a saved file with 0 rounds meant before.
+* **Quality profile** is shown in the hires modes too and means the optimiser rounds there: Fast 2, Standard 4, Best
+  quality 8. The **Optimiser: n passes** slider (now 1 to 8) keeps the fine control, like "Refinement passes" in
+  HAM6, and switches the profile to Custom when it is moved to another number. Both are greyed out with a classic
+  ditherer. Measured on three pictures, 2 rounds are within 0.42 % of the mean error of 8.
+* **Expert settings** (a checkbox next to "Use sprites", only with *Optimised*) shows the two numbers behind the look:
+  **Blur** (0.0 to 3.0 px) and **Detail** (0 to 4). The look slider sets both; moving one of them makes the look
+  "Custom". The panel stays no higher than in HAM6 with them closed, and the frame resizes its scrolled area when
+  they open (`SetLayoutChangedCallback()`).
+* **The palette lock** has no effect in the hires modes (every line has its palette), so it no longer greys out the
+  profile there.
+* HAM6 and the hires modes each remember their own ditherer while the other is shown; the strength slider is the
+  one control both use.
+* **Settings file:** new keys `Defaults/HiresDither` (`optimised` or a ditherer), `HiresLook` (0 to 200),
+  `HiresDetail` (0 to 80, in twentieths), `HiresExpert`; `HiresBlur` is unchanged. A file from before has no
+  `HiresDither`: 0 rounds in `HiresOptimizePasses` then means the classic ditherer saved in `Dither`, anything else
+  *Optimised*.
+* **What the GUI makes is what the command line makes:** saved from the GUI, the default, the CRT look, and Atkinson
+  at 60 % without the optimiser are byte-identical to `--mode hires-multicolor` (no flags), `--look crt` and
+  `--optimize 0 --dither atkinson --dither-strength 60`; HAM6 with the defaults equals the command line default. That
+  was compared on `test_input.png` under Xvfb.
+
 ## As built (step 2: opening a saved file)
 
 * **No separate button.** The toolbar has no room for one, so `LoadImage()` recognises an IFF ILBM by its content
@@ -49,8 +83,8 @@ What differs from the draft that follows:
   rest, and the explanation, is in the tooltip. The one-time message after saving a hires multicolor file is
   shown once per session.
 * "Save current settings" stores the mode and the hires settings (`Defaults/Mode`, `HiresResolutionPreset`,
-  `HiresCustomHeight`, `HiresOptimizePasses`, `HiresBlur`, `HiresSprites`, `HiresStrictPchg`); the HAM6 keys are
-  unchanged.
+  `HiresCustomHeight`, `HiresOptimizePasses`, `HiresBlur`, `HiresSprites`, `HiresStrictPchg`; later ones in the
+  section above); the HAM6 keys are unchanged.
 * The German texts are in `de.po`.
 
 What was checked: the GUI was built (wxWidgets 3.2) and driven under Xvfb with `xdotool`, with screenshots, for
@@ -128,8 +162,8 @@ over:
 |---|---|---|---|
 | Dithering, dither strength, Color focus, Chroma <-> Luminance | yes | yes | yes |
 | Quality profile, Palette quantizer, Refinement passes, Lookahead, Allow Modify at line start | yes | hidden | hidden |
-| **Optimiser: n passes** (slider 0..8, default 4, 0 = off) | | yes | yes |
-| **Blur: s px** (slider 0.0..3.0, default 0.5; tooltip: small = sharp, little dither noise, a flat panel; 1.0 and more = more dithering, a CRT) | | yes | yes |
+| **Optimiser: n passes** (draft: slider 0..8, 0 = off; now 1..8, see "one dithering group" above) | | yes | yes |
+| **Blur: s px** (draft: a slider in the row; now under Expert settings, with Detail) | | yes | yes |
 | **Use sprites** (checkbox) | | | yes |
 | **Strict PCHG** (checkbox; tooltip: at most 7 changes per line, in an interlaced picture one palette for two lines; costs some quality) | | yes | |
 
