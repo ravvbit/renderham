@@ -11,6 +11,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-01
+
+The first release with two **experimental HiRes modes**, Dynamic HiRes and hires multicolor, in the command line
+tool, the library and the GUI. HAM6 is as it was in 0.2.0 (a test keeps its files as they were). Highlights:
+
+- **Dynamic HiRes and hires multicolor** (`--mode`, a choice in the GUI's toolbar): 640 pixels wide, more than 16
+  colors per line on an OCS Amiga without HAM; the second after the idea of
+  [Amiga_OCS_tests](https://github.com/MacGyver4B/Amiga_OCS_tests) by natas (MacGyver4B), who is named in the README
+  and the About dialog. Saved as IFF ILBM (with a PCHG chunk, or with extension chunks of their own). There is no
+  player, no animation in these modes, and no test on an Amiga or in an emulator is documented yet.
+- **An optimiser** for both modes with a **look** (`--look sharp|flat|crt`, a slider in the GUI): how much the
+  picture is dithered for a flat panel or a tube.
+- **GUI**: the mode choice, the look slider and *Expert settings*, a *Structure map* view, and opening a saved
+  hires file; German translation.
+- **The window screenshots in the README and in the AppStream data are still those of 0.2.0**; they do not show the
+  new controls. New ones will follow.
+
+Everything in detail:
+
 ### Added
 
 - **EXPERIMENTAL**: `--mode dynamic-hires` and `--mode hires-multicolor` in the command line tool (and
@@ -315,6 +334,7 @@ First public release.
   output files.
 - MIT License, third-party notices, and a statement that the software is AI-generated.
 
-[Unreleased]: https://github.com/ravvbit/renderham/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ravvbit/renderham/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/ravvbit/renderham/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ravvbit/renderham/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ravvbit/renderham/releases/tag/v0.1.0
