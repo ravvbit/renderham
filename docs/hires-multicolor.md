@@ -238,7 +238,7 @@ named, and a number from 0 to 2 runs through them (the blur linearly, the detail
 |---|---|---|---|---|
 | 0 | `sharp` | 0.5 | 2 | the default: the best mean error and SSIM, the coarsest blurred error |
 | 1 | `flat` | 0.5 | 0.3 | about the flat-panel version of Amiga_OCS_tests |
-| 2 | `crt` | 1.0 | 0.2 | about its CRT version |
+| 2 | `crt` | 1.0 | 0.3 | a milder version of its CRT version (chosen by eye, see below) |
 
 Mean error / blurred error / SSIM at 640x480 (interlaced, sprites, 4 optimiser rounds), measured with the quality
 figures of this library on the source pictures of Amiga_OCS_tests, against the published result pictures of its
@@ -246,20 +246,26 @@ two versions (`bilder/*-lcd.png`, `bilder/*-crt.png`):
 
 | picture | sharp | flat | reference LCD | crt | reference CRT |
 |---|---|---|---|---|---|
-| bergsee | 0.0221 / 0.0066 / 0.930 | 0.0241 / 0.0051 / 0.906 | 0.0249 / 0.0052 / 0.896 | 0.0328 / 0.0023 / 0.818 | 0.0373 / 0.0044 / 0.766 |
-| coupe | 0.0202 / 0.0081 / 0.886 | 0.0225 / 0.0050 / 0.828 | 0.0262 / 0.0061 / 0.757 | 0.0300 / 0.0020 / 0.680 | 0.0300 / 0.0047 / 0.705 |
-| kugeln | 0.0171 / 0.0077 / 0.917 | 0.0188 / 0.0052 / 0.869 | 0.0198 / 0.0048 / 0.827 | 0.0245 / 0.0018 / 0.752 | 0.0257 / 0.0021 / 0.754 |
+| bergsee | 0.0221 / 0.0066 / 0.930 | 0.0241 / 0.0051 / 0.906 | 0.0249 / 0.0052 / 0.896 | 0.0311 / 0.0024 / 0.836 | 0.0373 / 0.0044 / 0.766 |
+| coupe | 0.0202 / 0.0081 / 0.886 | 0.0225 / 0.0050 / 0.828 | 0.0262 / 0.0061 / 0.757 | 0.0285 / 0.0021 / 0.705 | 0.0300 / 0.0047 / 0.705 |
+| kugeln | 0.0171 / 0.0077 / 0.917 | 0.0188 / 0.0052 / 0.869 | 0.0198 / 0.0048 / 0.827 | 0.0235 / 0.0018 / 0.768 | 0.0257 / 0.0021 / 0.754 |
 
 How far to trust it:
 
-* The stations were picked by trying pairs of blur (0.3 to 1.5) and detail weight (0.1 to 4) on these three pictures and
-  taking the ones whose mean error and SSIM come closest to the reference's. That is a match of figures on three
+* The sharp and flat stations were picked by trying pairs of blur (0.3 to 1.5) and detail weight (0.1 to 4) on these
+  three pictures and taking the ones whose mean error and SSIM come closest to the reference's. That is a match of figures on three
   pictures, not of pixels: the reference works in linear light with separate blur kernels for brightness and colour,
   a flicker term, hand weights for every picture and random numbers from NumPy, so this encoder cannot make its
   pictures bit for bit; it makes pictures of the same kind.
 * The CRT station is the less certain one. The reference judges its CRT version with a model of a tube that this
-  library does not have; the blurred error here (a Gaussian of 1.5 pixels) cannot confirm it, so it was matched on the
-  mean error and SSIM alone. On bergsee it is milder than the reference, on coupe and kugeln it lands on it.
+  library does not have; the blurred error here (a Gaussian of 1.5 pixels) cannot confirm it. It was first matched on
+  the mean error and SSIM alone (blur 1.0, detail 0.2), then chosen by eye: pictures of the reference's CRT version
+  and of four candidates (blur 1.0 / detail 0.2, 1.0 / 0.3, 1.2 / 0.2, 1.5 / 0.1) were compared raw and with a simple
+  tube blur (a Gaussian of 0.7 pixels in linear light; no mask, no bloom), on a flat panel, not on a tube. The
+  candidate 1.0 / 0.3 was picked: the two with more blur show a coarser noise with horizontal streaks, and 1.0 / 0.2
+  is a little grainier for a worse mean error and SSIM. With it the mean error and SSIM are better than the
+  reference's on all three pictures (so the station is milder than its CRT version, not equal), and flat and CRT now
+  differ in the blur only (both have detail weight 0.3). A real tube was not used.
 * The blurred error is not comparable between looks: it gets smaller the more the picture is dithered for a blur
   (at `crt` it is the smallest), while the mean error and SSIM get worse. A small blurred error is not a better picture.
 * Pairs between the stations are not on a measured curve; the stations do not lie on a line in the (blur, detail)

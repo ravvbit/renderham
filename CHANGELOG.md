@@ -33,7 +33,8 @@ All notable changes to this project are documented here. The format follows
 - **EXPERIMENTAL**: `--look <sharp|flat|crt|0..2>` and `--detail <w>` for both HiRes modes (`hires_detail` in
   `ConversionOptions`, `aic/hires_look.hpp` in the library). Blur and the weight of the plain per-pixel error
   together decide how much the optimiser dithers; `--look` sets both: `sharp` (the default, unchanged),
-  `flat` (about the flat-panel version of Amiga_OCS_tests) and `crt` (about its CRT version), with numbers in between.
+  `flat` (about the flat-panel version of Amiga_OCS_tests) and `crt` (blur 1.0, detail 0.3: a milder version of its
+  CRT version, chosen by eye on a flat panel; see `docs/hires-multicolor.md`), with numbers in between.
   `--blur` or `--detail`, given too, win. `--profile fast|standard|best` sets `--optimize` to 2, 4, 8 in the HiRes
   modes. `docs/hires-multicolor.md` ("The look") has the figures against the reference. The status line of the HiRes
   modes names the optimiser and its two values instead of the ditherer, because with the optimiser on the ditherer

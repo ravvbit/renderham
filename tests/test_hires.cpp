@@ -2256,11 +2256,11 @@ void test_cli() {
         rc = run(base + "--look flat", &out);
         check(rc == 0 && out.find("blur 0.5, detail 0.3") != std::string::npos, "--look flat: blur 0.5, detail 0.3");
         rc = run(base + "--look crt", &out);
-        check(rc == 0 && out.find("blur 1, detail 0.2") != std::string::npos, "--look crt: blur 1, detail 0.2");
+        check(rc == 0 && out.find("blur 1, detail 0.3") != std::string::npos, "--look crt: blur 1, detail 0.3");
         rc = run(base + "--look sharp", &out);
         check(rc == 0 && out.find("blur 0.5, detail 2") != std::string::npos, "--look sharp: the defaults");
         rc = run(base + "--look 1.5", &out);
-        check(rc == 0 && out.find("blur 0.75, detail 0.245") != std::string::npos, "--look 1.5: the way between flat and CRT (" + out.substr(0, 160) + ")");
+        check(rc == 0 && out.find("blur 0.75, detail 0.3") != std::string::npos, "--look 1.5: the way between flat and CRT (" + out.substr(0, 160) + ")");
         rc = run(base + "--look flat --blur 1.5", &out);
         check(rc == 0 && out.find("blur 1.5, detail 0.3") != std::string::npos, "--blur given too wins over the look ...");
         rc = run(base + "--blur 1.5 --look flat", &out);

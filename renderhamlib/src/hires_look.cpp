@@ -12,7 +12,7 @@ const std::vector<HiresLookInfo>& hires_looks() {
     static const std::vector<HiresLookInfo> looks = {
         {"sharp", "Sharp", kHiresLookSharp, 0.5f, 2.0f},
         {"flat", "Flat panel", kHiresLookFlatPanel, 0.5f, 0.3f},
-        {"crt", "CRT", kHiresLookCrt, 1.0f, 0.2f},
+        {"crt", "CRT", kHiresLookCrt, 1.0f, 0.3f},
     };
     return looks;
 }
@@ -35,7 +35,8 @@ HiresLookValues hires_look_values(float look) {
         const float t = (look - a.look) / (b.look - a.look);
         HiresLookValues v;
         v.blur_sigma = a.blur_sigma + (b.blur_sigma - a.blur_sigma) * t;
-        v.detail = std::exp(std::log(a.detail) * (1.f - t) + std::log(b.detail) * t);
+        // equal weights stay exactly equal (the exp/log round trip would add noise in the last bit)
+        v.detail = a.detail == b.detail ? a.detail : std::exp(std::log(a.detail) * (1.f - t) + std::log(b.detail) * t);
         return v;
     }
     return {looks.back().blur_sigma, looks.back().detail};
